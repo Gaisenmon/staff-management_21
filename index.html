@@ -298,7 +298,7 @@
 <div class="login-screen" id="login-screen">
   <div class="login-card">
     <h2>凱旋門 ATS評価システム</h2>
-    <p>続けるにはログインが必要です</p>
+    <p id="login-store">続けるにはログインが必要です</p>
     <input type="text" id="login-code" placeholder="社員CD" autocomplete="username">
     <input type="password" id="login-password" placeholder="パスワード" autocomplete="current-password">
     <button class="primary" id="login-btn">ログイン</button>
@@ -362,9 +362,11 @@ const STORE_ID = new URLSearchParams(window.location.search).get("store") || DEF
 /* 画面に出す店舗名。店舗を増やすときはここに1行足す(載っていない店舗はIDをそのまま表示) */
 const STORE_INFO = {
   gaisenmon: { name:"凱旋門千葉NT店", short:"千葉NT店" },
+  murakami:  { name:"凱旋門村上店",   short:"村上店" },
 };
 const STORE_NAME  = STORE_INFO[STORE_ID]?.name  || STORE_ID;
 const STORE_SHORT = STORE_INFO[STORE_ID]?.short || "店舗";
+document.getElementById("login-store").textContent = `${STORE_NAME}:続けるにはログインが必要です`; // 同じページで複数の店舗を開くので、どの店舗かをログイン前に見せる
 const stateRef = ref(db, `stores/${STORE_ID}/ats/state`); // 旧:全員分を1か所に置いていた場所。段階3の移行元で、移行後は管理者だけが読める控えになる
 const historyRef = ref(db, `stores/${STORE_ID}/ats/history`); // 変更履歴。段階3から {履歴id: 1件} の形(以前は配列で、追加のたびに全体を書き直していた)
 
@@ -1190,6 +1192,60 @@ async function createLoginAccount(code, password){
   } finally {
     await deleteApp(tempApp);
   }
+}
+
+/* ---- ログインの一括作成(新しい店舗の立ち上げ用) ----
+   在籍中でログイン未設定の人のアカウントを、管理者が入力した同じ初期パスワードでまとめて作る。
+   パスワードはどこにも保存しない。各自があとで「パスワード変更」で変える。
+   既にアカウントがある社員CDは、本人のものか分からない(部外者が先に作った可能性もある)ので、設定済みにせず一覧で知らせる。 */
+function bulkLoginTargets(){
+  return (state?.staff || []).filter(s=> s.status === "active" && !s.hasLogin && /^[0-9]+$/.test(String(s.code ?? "").trim()));
+}
+async function runBulkLogin(password){
+  const targets = bulkLoginTargets();
+  const created = [], existing = [], failed = [];
+  let stopped = false;
+  unsaved = true; // 作成の途中でページを閉じようとしたら警告する
+  for(let i = 0; i < targets.length; i++){
+    const st = targets[i];
+    showToast(`ログインを作成中 ${i+1}/${targets.length}`);
+    try{
+      await createLoginAccount(st.code, password);
+      st.hasLogin = true;
+      created.push(st);
+    }catch(e){
+      if(e.code === "auth/email-already-in-use"){ existing.push(st); }
+      else {
+        console.error("ログインの作成に失敗", st.code, e);
+        failed.push(st);
+        if(e.code === "auth/too-many-requests" || e.code === "auth/network-request-failed"){ stopped = true; break; } // 続けても失敗するので止める。もう一度押せば続きから作れる
+      }
+    }
+    if(created.length && created.length % 10 === 0) await saveState(); // 途中で止まっても、作成済みの印を残す
+    await new Promise(r=> setTimeout(r, 200));
+  }
+  const saved = created.length ? await saveState() : true;
+  if(saved) clearDirty();
+  return {created, existing, failed, stopped, saved, total: targets.length};
+}
+function openBulkLoginModal(){
+  const n = bulkLoginTargets().length;
+  showInputModal(
+    `在籍中でログイン未設定の${n}人のアカウントを、同じ初期パスワードで作成します。\n初期パスワードを入力してください(6文字以上)。\nどこにも保存されないので、控えておいてください。本人には、ログイン後に「パスワード変更」で変えてもらってください。`,
+    async (password, close)=>{
+      if(!password || password.length < 6){ throw new Error("パスワードは6文字以上にしてください(Firebaseの制限です)。"); }
+      const r = await runBulkLogin(password);
+      close();
+      const names = list => list.map(s=> `${s.name}(${s.code})`).join("、");
+      const lines = [`作成しました:${r.created.length}人 / 対象${r.total}人`];
+      if(r.existing.length) lines.push(`\nアカウントが既にあるため、設定しませんでした(${r.existing.length}人):${names(r.existing)}\n本人のものか確認してから、個別に「ログイン設定」を押してください。`);
+      if(r.failed.length) lines.push(`\n作成できませんでした(${r.failed.length}人):${names(r.failed)}`);
+      if(r.stopped) lines.push(`\n通信エラーまたは回数の制限で途中で止めました。時間をおいて、もう一度ボタンを押すと続きから作成します。`);
+      showModal(lines.join("\n"), ()=>{}, {confirmLabel:"わかりました", cancelLabel:"閉じる"});
+      render();
+    },
+    {inputType:"text", placeholder:"初期パスワード", confirmLabel:"作成する"}
+  );
 }
 
 /* ---------- 年度選択(ページ全体で共有) ---------- */
@@ -3617,6 +3673,15 @@ const STATUS_META = {
   const listCard = document.createElement("div");
   listCard.className = "card";
   listCard.innerHTML = `<div style="font-weight:800;font-size:15px;margin-bottom:12px;">スタッフ一覧(${state.staff.filter(s=>s.status==="active").length}名在籍)</div>`;
+  const bulkTargets = bulkLoginTargets();
+  if(bulkTargets.length > 0){
+    const bulkBtn = document.createElement("button");
+    bulkBtn.className = "btn-ghost";
+    bulkBtn.style.marginBottom = "12px";
+    bulkBtn.textContent = `未設定の${bulkTargets.length}人のログインをまとめて作成`;
+    bulkBtn.onclick = openBulkLoginModal;
+    listCard.appendChild(bulkBtn);
+  }
 
   // 編集フォームは表のセルに入れると表のレイアウトが崩れるため、表とは別の独立したカードとして出す
   const editingStaff = state.staff.find(s=>s.id===editingStaffId);
