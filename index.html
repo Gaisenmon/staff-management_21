@@ -355,7 +355,7 @@ if(USE_EMULATOR) connectDatabaseEmulator(db, "127.0.0.1", 9000);
    DEFAULT_STORE_ID をその店舗のIDに変更するだけでよい(他の行は触らない)。
    ここを変え忘れると、他店舗のデータと同じ場所に保存されてしまい、
    データが混ざる重大な事故につながるので、必ず店舗ごとに固有の値にすること。
-   (?store=xxx というURLパラメータでも一時的に上書きできる。動作確認用)
+   (?store=xxx というURLパラメータでも上書きできる。今は村上店を ?store=murakami で開いている)
    ============================================================== */
 const DEFAULT_STORE_ID = "gaisenmon"; // ← 千葉NT店。他店舗にコピーする時はここだけ変更する
 const STORE_ID = new URLSearchParams(window.location.search).get("store") || DEFAULT_STORE_ID;
@@ -996,25 +996,115 @@ function syncMembers(){
 
 
 /* ---------- ログイン中の表示・ログアウト(操作者は実際のログインアカウントから自動判定) ---------- */
+async function changeOwnPassword(currentPassword, newPassword){
+  try{
+    const cred = EmailAuthProvider.credential(auth.currentUser.email, currentPassword);
+    await reauthenticateWithCredential(auth.currentUser, cred);
+    await updatePassword(auth.currentUser, newPassword);
+  }catch(e){
+    if(e.code === "auth/wrong-password" || e.code === "auth/invalid-credential"){
+      throw new Error("現在のパスワードが正しくありません。");
+    }
+    if(e.code === "auth/too-many-requests"){
+      throw new Error("試行回数が多すぎます。しばらく経ってからもう一度お試しください。");
+    }
+    throw new Error("変更に失敗しました:" + (e.message||""));
+  }
+}
+/* ---- 最初のログインでのパスワード変更 ----
+   初期パスワードで作ったアカウントは、プロフィールの initialPasswordAt に「作成時のパスワードの時刻」を持つ。
+   Firebase上の時刻がこの値のままなら、まだ初期パスワードなので、変更するまで画面を出さない。
+   印が無い人(千葉NT、既存のアカウント)には何も起きない。
+   これは画面の制限で、ルールの制限ではない(初期パスワードを知っていれば、データの読み取り自体は止められない)。 */
+const passwordGate = {checkedStamp:null, required:false, checking:false};
+function myLoginRecord(){
+  const code = String(getLoginCode());
+  return (state?.staff || []).find(s=> String(s.code) === code) || null;
+}
+function passwordGateBlocks(){
+  const stamp = myLoginRecord()?.initialPasswordAt;
+  if(!stamp) return false;
+  if(passwordGate.checkedStamp === stamp) return passwordGate.required;
+  if(!passwordGate.checking){
+    passwordGate.checking = true;
+    passwordUpdatedAtOf(auth.currentUser).then(now=>{
+      passwordGate.required = now !== null && now === Number(stamp); // 時刻を読めないときは止めない(全員が締め出されないように)
+    }).catch(e=>{
+      console.warn("パスワードの確認に失敗", e);
+      passwordGate.required = false;
+    }).finally(()=>{
+      passwordGate.checkedStamp = stamp;
+      passwordGate.checking = false;
+      render();
+    });
+  }
+  return true; // 確認が終わるまで、中身を出さない
+}
+function renderPasswordGate(){
+  const main = document.getElementById("main");
+  if(passwordGate.checkedStamp === null){ main.innerHTML = `<div style="padding:30px;color:var(--muted);">読み込み中...</div>`; }
+  else if(!document.getElementById("password-gate")) main.innerHTML = ""; // 表示中なら作り直さない(他の人の保存で再描画が来ても、入力中の文字を消さないため)
+  else return;
+  document.getElementById("tabs").innerHTML = "";
+  const topSlot = document.getElementById("top-right-slot");
+  topSlot.innerHTML = "";
+  const logoutBtn = document.createElement("button");
+  logoutBtn.className = "logout-btn";
+  logoutBtn.textContent = "ログアウト";
+  logoutBtn.onclick = ()=> signOut(auth);
+  topSlot.appendChild(logoutBtn);
+  if(passwordGate.checkedStamp === null) return;
+
+  const card = document.createElement("div");
+  card.className = "card";
+  card.id = "password-gate";
+  card.style.cssText = "max-width:420px;margin:24px auto;";
+  card.innerHTML = `<div style="font-weight:800;font-size:15px;margin-bottom:8px;">パスワードを変更してください</div>
+    <div style="font-size:13px;line-height:1.7;color:var(--muted);margin-bottom:14px;">初めてのログインです。初期パスワードのままでは使えません。自分だけが知っているパスワードに変更してください。</div>`;
+  const fields = [["現在のパスワード(初期パスワード)","current-password"],["新しいパスワード(6文字以上)","new-password"],["新しいパスワード(確認)","new-password"]].map(([ph, ac])=>{
+    const input = document.createElement("input");
+    input.type = "password";
+    input.placeholder = ph;
+    input.autocomplete = ac;
+    input.style.cssText = "width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;font-size:16px;font-family:inherit;margin-bottom:8px;box-sizing:border-box;"; // iOSの自動ズームを防ぐため16px
+    card.appendChild(input);
+    return input;
+  });
+  const errEl = document.createElement("div");
+  errEl.style.cssText = "color:#B23A2E;font-size:12.5px;margin-bottom:8px;min-height:16px;";
+  card.appendChild(errEl);
+  const okBtn = document.createElement("button");
+  okBtn.className = "primary";
+  okBtn.textContent = "変更する";
+  okBtn.onclick = async ()=>{
+    const [current, next, again] = fields.map(i=> i.value);
+    errEl.textContent = "";
+    if(!current){ errEl.textContent = "現在のパスワードを入力してください。"; return; }
+    if(next.length < 6){ errEl.textContent = "新しいパスワードは6文字以上にしてください。"; return; }
+    if(next !== again){ errEl.textContent = "新しいパスワードが、確認の欄と一致していません。"; return; }
+    if(next === current){ errEl.textContent = "初期パスワードとは違うパスワードにしてください。"; return; }
+    okBtn.disabled = true;
+    try{
+      await changeOwnPassword(current, next);
+      passwordGate.required = false;
+      showToast("パスワードを変更しました");
+      render();
+    }catch(e){
+      errEl.textContent = e.message || "エラーが発生しました";
+      okBtn.disabled = false;
+    }
+  };
+  fields[2].addEventListener("keydown", e=>{ if(e.key==="Enter") okBtn.click(); });
+  card.appendChild(okBtn);
+  main.appendChild(card);
+}
 function openPasswordChangeModal(){
   showTwoInputModal(
     "パスワードを変更するには、現在のパスワードの確認が必要です。",
     async (currentPassword, newPassword, close)=>{
       if(!currentPassword){ throw new Error("現在のパスワードを入力してください。"); }
       if(!newPassword || newPassword.length < 6){ throw new Error("新しいパスワードは6文字以上にしてください。"); }
-      try{
-        const cred = EmailAuthProvider.credential(auth.currentUser.email, currentPassword);
-        await reauthenticateWithCredential(auth.currentUser, cred);
-        await updatePassword(auth.currentUser, newPassword);
-      }catch(e){
-        if(e.code === "auth/wrong-password" || e.code === "auth/invalid-credential"){
-          throw new Error("現在のパスワードが正しくありません。");
-        }
-        if(e.code === "auth/too-many-requests"){
-          throw new Error("試行回数が多すぎます。しばらく経ってからもう一度お試しください。");
-        }
-        throw new Error("変更に失敗しました:" + (e.message||""));
-      }
+      await changeOwnPassword(currentPassword, newPassword);
       close();
       showToast("パスワードを変更しました");
     },
@@ -1049,7 +1139,7 @@ function showModal(message, onConfirm, opts){
   const box = document.createElement("div");
   box.style.cssText = "background:#fff;border-radius:14px;padding:22px;max-width:380px;width:100%;box-shadow:0 12px 40px rgba(0,0,0,.28);";
   const msg = document.createElement("div");
-  msg.style.cssText = "font-size:14px;line-height:1.8;color:var(--ink);margin-bottom:20px;white-space:pre-wrap;";
+  msg.style.cssText = "font-size:14px;line-height:1.8;color:var(--ink);margin-bottom:20px;white-space:pre-wrap;max-height:60vh;overflow-y:auto;"; // 一括作成の結果など、長い文でもボタンに届くように
   msg.textContent = message;
   box.appendChild(msg);
   const btnRow = document.createElement("div");
@@ -1110,11 +1200,13 @@ function showInputModal(message, onSubmit, opts){
   okBtn.onclick = async ()=>{
     errEl.textContent = "";
     okBtn.disabled = true;
+    if(opts.lockWhileSubmitting) cancelBtn.disabled = true; // 閉じても裏で処理が続き、もう一度開くと並行して走ってしまうため
     try{
-      await onSubmit(input.value, ()=> overlay.remove());
+      await onSubmit(input.value, ()=> overlay.remove(), text=>{ msg.textContent = text; });
     }catch(e){
       errEl.textContent = e.message || "エラーが発生しました";
       okBtn.disabled = false;
+      cancelBtn.disabled = false;
     }
   };
   input.addEventListener("keydown", (e)=>{ if(e.key==="Enter") okBtn.click(); });
@@ -1188,30 +1280,53 @@ async function createLoginAccount(code, password){
   const tempAuth = getAuth(tempApp);
   if(USE_EMULATOR) connectAuthEmulator(tempAuth, "http://127.0.0.1:9099", {disableWarnings:true});
   try{
-    await createUserWithEmailAndPassword(tempAuth, codeToEmail(code), password);
+    const cred = await createUserWithEmailAndPassword(tempAuth, codeToEmail(code), password);
+    let stamp = null;
+    try{ stamp = await passwordUpdatedAtOf(cred.user); }catch(e){ console.warn("初期パスワードの記録を読めませんでした", code, e); }
+    try{ await signOut(tempAuth); }catch(e){ console.warn("一時的なログイン情報を消せませんでした", code, e); } // deleteAppだけでは、作った人のログイン情報がこの端末のブラウザに残るため。ここの失敗で、作れた人を失敗扱いにしない
+    return stamp;
   } finally {
     await deleteApp(tempApp);
   }
 }
+/* パスワードが最後に設定された時刻を、Firebaseのアカウント情報から読む(ミリ秒。読めなければnull)。
+   変更したかどうかを本人に書き込ませなくても、ここが初期パスワードのときの値のままかで判定できる
+   (一般スタッフはルール上プロフィールを書けないので、ルールを変えずに済む)。 */
+async function passwordUpdatedAtOf(user){
+  const host = USE_EMULATOR ? "http://127.0.0.1:9099/identitytoolkit.googleapis.com" : "https://identitytoolkit.googleapis.com";
+  const idToken = await user.getIdToken();
+  const timeout = new AbortController();
+  const timer = setTimeout(()=> timeout.abort(), 10000); // 応答が返らないまま「読み込み中」で止まらないように
+  const res = await fetch(`${host}/v1/accounts:lookup?key=${encodeURIComponent(fbApp.options.apiKey)}`, {
+    method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({idToken}), signal: timeout.signal,
+  }).finally(()=> clearTimeout(timer));
+  if(!res.ok) throw new Error(`アカウント情報を読めませんでした(${res.status})`);
+  const v = Number((await res.json()).users?.[0]?.passwordUpdatedAt);
+  return Number.isFinite(v) && v > 0 ? v : null;
+}
 
 /* ---- ログインの一括作成(新しい店舗の立ち上げ用) ----
-   在籍中でログイン未設定の人のアカウントを、管理者が入力した同じ初期パスワードでまとめて作る。
-   パスワードはどこにも保存しない。各自があとで「パスワード変更」で変える。
+   在籍中でログイン未設定の人のアカウントを、システム管理者が入力した同じ初期パスワードでまとめて作る。
+   パスワードはどこにも保存しない。各自が最初のログインで変える(下の「最初のログインでのパスワード変更」)。
+   管理者は対象にしない。同じパスワードを知っている同僚が、変更前の管理者として全員分を読み書きできてしまうため、個別の「ログイン設定」で作る。
    既にアカウントがある社員CDは、本人のものか分からない(部外者が先に作った可能性もある)ので、設定済みにせず一覧で知らせる。 */
 function bulkLoginTargets(){
-  return (state?.staff || []).filter(s=> s.status === "active" && !s.hasLogin && /^[0-9]+$/.test(String(s.code ?? "").trim()));
+  return (state?.staff || []).filter(s=> s.status === "active" && !s.hasLogin && !s.isAdmin && /^[0-9]+$/.test(String(s.code ?? "").trim()));
 }
-async function runBulkLogin(password){
+/* ボタンを出すのは、新しい店舗を立ち上げるシステム管理者だけ。千葉NTの画面と各店の管理者には出さない(誤って押すと、未設定の人が全員ログインできるようになるため) */
+function canBulkLogin(){ return !!accessInfo?.sys && STORE_ID !== DEFAULT_STORE_ID; }
+async function runBulkLogin(password, onProgress){
   const targets = bulkLoginTargets();
-  const created = [], existing = [], failed = [];
+  const created = [], existing = [], failed = [], noStamp = [];
   let stopped = false;
   unsaved = true; // 作成の途中でページを閉じようとしたら警告する
   for(let i = 0; i < targets.length; i++){
     const st = targets[i];
-    showToast(`ログインを作成中 ${i+1}/${targets.length}`);
+    onProgress(`ログインを作成中です ${i+1}/${targets.length}\nこの画面を閉じないでください。`);
     try{
-      await createLoginAccount(st.code, password);
+      const stamp = await createLoginAccount(st.code, password);
       st.hasLogin = true;
+      if(stamp) st.initialPasswordAt = stamp; else noStamp.push(st);
       created.push(st);
     }catch(e){
       if(e.code === "auth/email-already-in-use"){ existing.push(st); }
@@ -1226,25 +1341,27 @@ async function runBulkLogin(password){
   }
   const saved = created.length ? await saveState() : true;
   if(saved) clearDirty();
-  return {created, existing, failed, stopped, saved, total: targets.length};
+  return {created, existing, failed, noStamp, stopped, saved, total: targets.length};
 }
 function openBulkLoginModal(){
   const n = bulkLoginTargets().length;
   showInputModal(
-    `在籍中でログイン未設定の${n}人のアカウントを、同じ初期パスワードで作成します。\n初期パスワードを入力してください(6文字以上)。\nどこにも保存されないので、控えておいてください。本人には、ログイン後に「パスワード変更」で変えてもらってください。`,
-    async (password, close)=>{
+    `在籍中でログイン未設定の${n}人のアカウントを、同じ初期パスワードで作成します(管理者は対象外です。個別に「ログイン設定」を押してください)。\n初期パスワードを入力してください(6文字以上)。\nどこにも保存されないので、控えておいてください。本人は、最初のログインで変更します。`,
+    async (password, close, setMessage)=>{
       if(!password || password.length < 6){ throw new Error("パスワードは6文字以上にしてください(Firebaseの制限です)。"); }
-      const r = await runBulkLogin(password);
+      const r = await runBulkLogin(password, setMessage);
       close();
       const names = list => list.map(s=> `${s.name}(${s.code})`).join("、");
       const lines = [`作成しました:${r.created.length}人 / 対象${r.total}人`];
       if(r.existing.length) lines.push(`\nアカウントが既にあるため、設定しませんでした(${r.existing.length}人):${names(r.existing)}\n本人のものか確認してから、個別に「ログイン設定」を押してください。`);
       if(r.failed.length) lines.push(`\n作成できませんでした(${r.failed.length}人):${names(r.failed)}`);
-      if(r.stopped) lines.push(`\n通信エラーまたは回数の制限で途中で止めました。時間をおいて、もう一度ボタンを押すと続きから作成します。`);
+      if(r.noStamp.length) lines.push(`\n最初のログインでの変更を求められない人がいます(${r.noStamp.length}人):${names(r.noStamp)}\n本人に「パスワード変更」で変えてもらってください。`);
+      if(r.stopped) lines.push(`\n通信エラーまたは回数の制限で途中で止めました。時間をおいて、もう一度ボタンを押すと続きから作成します。パスワードは同じものを入力してください。`);
+      if(!r.saved) lines.push(`\n作成したアカウントの「設定済み」の印を保存できませんでした。この画面を閉じずに、保存できなかったときの案内から「もう一度保存」を押してください。`);
       showModal(lines.join("\n"), ()=>{}, {confirmLabel:"わかりました", cancelLabel:"閉じる"});
       render();
     },
-    {inputType:"text", placeholder:"初期パスワード", confirmLabel:"作成する"}
+    {inputType:"text", placeholder:"初期パスワード", confirmLabel:"作成する", lockWhileSubmitting:true}
   );
 }
 
@@ -1717,6 +1834,7 @@ function render(){
   if(keepView && lastRenderedView === viewKey) restoreViewState(keepView);
 }
 function renderView(){
+  if(passwordGateBlocks()){ renderPasswordGate(); return; }
   applyDefaultYearAndPeriod();
   ensureSeenSubscription();
   if(freshTab !== activeTab){ freshTab = activeTab; freshResults.clear(); freshNoteIds.clear(); }
@@ -3673,7 +3791,7 @@ const STATUS_META = {
   const listCard = document.createElement("div");
   listCard.className = "card";
   listCard.innerHTML = `<div style="font-weight:800;font-size:15px;margin-bottom:12px;">スタッフ一覧(${state.staff.filter(s=>s.status==="active").length}名在籍)</div>`;
-  const bulkTargets = bulkLoginTargets();
+  const bulkTargets = canBulkLogin() ? bulkLoginTargets() : [];
   if(bulkTargets.length > 0){
     const bulkBtn = document.createElement("button");
     bulkBtn.className = "btn-ghost";
@@ -3857,8 +3975,9 @@ const STATUS_META = {
         `${st.name}さん(社員CD: ${st.code})のログインパスワードを設定します。\n6文字以上で入力してください。${st.hasLogin ? "\n※既に設定済みのようです。パスワードの再設定(リセット)は現在の仕組みではできません。" : ""}`,
         async (password, close)=>{
           if(!password || password.length < 6){ throw new Error("パスワードは6文字以上にしてください(Firebaseの制限です)。"); }
+          let stamp = null;
           try{
-            await createLoginAccount(st.code, password);
+            stamp = await createLoginAccount(st.code, password);
           }catch(e){
             if(e.code==="auth/email-already-in-use" && !st.hasLogin){
               // アカウントはあるのに「未設定」になっている(コンソールで作った・バックアップから戻した等)。
@@ -3876,9 +3995,12 @@ const STATUS_META = {
             throw new Error(e.code==="auth/email-already-in-use" ? "このスタッフのログインは既に設定済みです。" : ("作成に失敗しました:" + (e.message||"")));
           }
           st.hasLogin = true;
+          const forceChange = STORE_ID !== DEFAULT_STORE_ID; // 千葉NT以外は、最初のログインで変更してもらう
+          if(forceChange && stamp) st.initialPasswordAt = stamp;
           await saveState();
           close();
           showToast(`${st.name}さんのログインを設定しました`);
+          if(forceChange && !stamp) showModal(`${st.name}さんのログインは作成しましたが、最初のログインでの変更を求められません。\n本人に「パスワード変更」で変えてもらってください。`, ()=>{}, {confirmLabel:"わかりました", cancelLabel:"閉じる"});
           render();
         },
         {inputType:"password", placeholder:"新しいパスワード", confirmLabel:"設定する"}
