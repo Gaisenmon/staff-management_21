@@ -1313,8 +1313,9 @@ async function passwordUpdatedAtOf(user){
 function bulkLoginTargets(){
   return (state?.staff || []).filter(s=> s.status === "active" && !s.hasLogin && !s.isAdmin && /^[0-9]+$/.test(String(s.code ?? "").trim()));
 }
-/* ボタンを出すのは、新しい店舗を立ち上げるシステム管理者だけ。千葉NTの画面と各店の管理者には出さない(誤って押すと、未設定の人が全員ログインできるようになるため) */
-function canBulkLogin(){ return !!accessInfo?.sys && STORE_ID !== DEFAULT_STORE_ID; }
+/* ボタンを出すのは、千葉NT以外の店舗の管理者(店長など)とシステム管理者。新しい店舗は、店長が自分でスタッフを登録してログインを作る運用のため。
+   千葉NTには出さない(千葉NTには最初のログインでの変更の強制がなく、誤って押すと、未設定の人が全員同じパスワードのままになるため) */
+function canBulkLogin(){ return isCurrentUserAdmin() && STORE_ID !== DEFAULT_STORE_ID; }
 async function runBulkLogin(password, onProgress){
   const targets = bulkLoginTargets();
   const created = [], existing = [], failed = [], noStamp = [];
@@ -3729,6 +3730,223 @@ function renderShifts(){
   return wrap;
 }
 
+/* ---- 新しい店舗のスタッフを Excel からまとめて登録する(店舗の立ち上げ用) ----
+   以前は、店舗の一覧(Excel)から取り込み用のデータを手元で作り、Firebase のコンソールで取り込んでいた。
+   コンソールでの取り込みは場所を間違えると他の店舗のデータが置き換わるので、画面から登録できるようにした。
+   ・運用:システム管理者が店舗の「器」(店舗名・店長とそのログイン)を作り、店長がこの画面でスタッフを登録する。
+   ・出すのは、千葉NT以外の店舗の管理者に、その店舗に管理者(とシステム管理者)しかいないときだけ。
+     管理者以外のスタッフがいる店舗で使うと、二重に登録されやすいため。
+   ・Excel の中に、すでに登録済みの社員CD(店長など)があれば、その行は登録しない。
+   ・店舗名(STORE_INFO)に載っていない店舗では登録させない。URLの店舗IDを打ち間違えたまま登録する事故を防ぐため。
+   ・社員は管理者にする。ログインは作らない(管理者は個別の「ログイン設定」、ほかの人は「まとめて作成」で作る)。
+   ・「最初の評価」より前の時期は評価対象外にする(途中から使い始める店舗のため)。 */
+function storeHasOnlyAdmins(){ return (state?.staff || []).every(s=> s.isSystemAdmin || s.isAdmin); }
+function canImportStoreStaff(){
+  return isCurrentUserAdmin() && STORE_ID !== DEFAULT_STORE_ID && !!STORE_INFO[STORE_ID] && storeHasOnlyAdmins();
+}
+const STORE_IMPORT_HEADERS = ["社員名","社員CD","雇用区分","所属","入社日"];
+let storeImportRunning = false;
+/* 見出しの名前から列を決める(列の並びが変わっても読めるように)。ふりがなが付いていても先頭で判定する */
+function importHeaderKey(text){
+  const t = String(text ?? "").replace(/\s/g, "");
+  if(/^(社員名|氏名|名前)/.test(t)) return "name";
+  if(/^(社員CD|社員コード|社員番号)/i.test(t)) return "code";
+  if(/^雇用区分/.test(t)) return "employType";
+  if(/^所属/.test(t)) return "affiliation";
+  if(/^入社日/.test(t)) return "hireDate";
+  return null;
+}
+const toHalfDigits = s=> String(s).replace(/[０-９]/g, c=> String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
+function importEmployType(v){
+  const t = String(v ?? "").replace(/\s/g, "");
+  return ["社員","パート","アルバイト"].find(x=> t === x || t.startsWith(x)) || null;
+}
+function importAffiliation(v){
+  const t = toHalfDigits(String(v ?? "").replace(/\s/g, ""));
+  if(t === "ホール" || t === "キッチン") return t;
+  if(/^(両方|2刀流|二刀流)/.test(t)) return "両方";
+  return null;
+}
+/* 入社日。Excel の日付(1900年1月1日からの日数)、日付の値、「2023/4/1」などの文字を YYYY-MM-DD にする。空欄は null */
+function importDate(v){
+  if(v === "" || v === null || v === undefined) return {ok:true, value:null};
+  let y, m, d;
+  if(typeof v === "number"){
+    const dt = new Date(Math.round((v - 25569) * 86400000)); // 25569 = 1970-01-01 の Excel の日数
+    y = dt.getUTCFullYear(); m = dt.getUTCMonth() + 1; d = dt.getUTCDate();
+  } else if(v instanceof Date){
+    y = v.getFullYear(); m = v.getMonth() + 1; d = v.getDate();
+  } else {
+    const t = toHalfDigits(String(v).trim());
+    if(t === "") return {ok:true, value:null};
+    const mm = t.match(/^(\d{4})\s*[\/\-.年]\s*(\d{1,2})\s*[\/\-.月]\s*(\d{1,2})\s*日?$/);
+    if(!mm) return {ok:false};
+    y = Number(mm[1]); m = Number(mm[2]); d = Number(mm[3]);
+  }
+  const check = new Date(Date.UTC(y, m - 1, d));
+  if(!(y >= 1950 && y <= 2100) || check.getUTCMonth() !== m - 1 || check.getUTCDate() !== d) return {ok:false};
+  return {ok:true, value:`${y}-${String(m).padStart(2,"0")}-${String(d).padStart(2,"0")}`};
+}
+/* Excel を読んで、登録する人の一覧と、読めなかった行の説明を返す。1つでも読めない行があれば登録させない(一部だけ登録されると、残りを足すときに間違えやすいため) */
+function parseStoreStaffWorkbook(workbook){
+  const errors = [];
+  const sheet = workbook.Sheets[workbook.SheetNames[0]];
+  if(!sheet) return {rows: [], skipped: [], errors: ["シートが見つかりませんでした。"]};
+  const table = window.XLSX.utils.sheet_to_json(sheet, {header:1, raw:true, defval:"", blankrows:true});
+  let headerRow = -1, cols = null;
+  for(let i = 0; i < Math.min(table.length, 10); i++){
+    const c = {};
+    table[i].forEach((cell, j)=>{ const k = importHeaderKey(cell); if(k && c[k] === undefined) c[k] = j; });
+    if(c.name !== undefined && c.code !== undefined){ headerRow = i; cols = c; break; }
+  }
+  if(headerRow < 0) return {rows: [], skipped: [], errors: ["1行目付近に「社員名」と「社員CD」の見出しが見つかりませんでした。"]};
+  const missing = [["employType","雇用区分"],["affiliation","所属"],["hireDate","入社日"]].filter(([k])=> cols[k] === undefined).map(([,label])=> label);
+  if(missing.length) return {rows: [], skipped: [], errors: [`見出しが見つかりません:${missing.join("、")}`]};
+  const rows = [], skipped = [], seen = new Map();
+  const existing = new Map((state?.staff || []).map(s=> [String(s.code ?? ""), s]));
+  for(let i = headerRow + 1; i < table.length; i++){
+    const r = table[i] || [];
+    if(Object.values(cols).every(j=> String(r[j] ?? "").trim() === "")) continue; // 空の行は飛ばす
+    const line = `${i + 1}行目`;
+    const name = String(r[cols.name] ?? "").replace(/[ 　]+/g, " ").trim(); // 全角・半角の空白を、千葉NTと同じ半角1つにそろえる
+    const rawCode = r[cols.code];
+    const code = typeof rawCode === "number" ? (Number.isInteger(rawCode) ? String(rawCode) : "") : toHalfDigits(String(rawCode ?? "").trim());
+    const employType = importEmployType(r[cols.employType]);
+    const affiliation = importAffiliation(r[cols.affiliation]);
+    const hire = importDate(r[cols.hireDate]);
+    const problems = [];
+    if(!name) problems.push("社員名が空欄");
+    if(!/^[0-9]+$/.test(code)) problems.push(`社員CDが数字ではない(${String(rawCode ?? "")})`);
+    else if(seen.has(code)) problems.push(`社員CDが${seen.get(code)}と同じ`);
+    if(!employType) problems.push(`雇用区分が「社員・パート・アルバイト」のどれでもない(${String(r[cols.employType] ?? "")})`);
+    if(!affiliation) problems.push(`所属が「ホール・キッチン・両方(2刀流)」のどれでもない(${String(r[cols.affiliation] ?? "")})`);
+    if(!hire.ok) problems.push(`入社日を日付として読めない(${String(r[cols.hireDate] ?? "")})`);
+    if(problems.length){ errors.push(`${line}${name ? `(${name})` : ""}:${problems.join("、")}`); continue; }
+    seen.set(code, line);
+    if(existing.has(code)){ skipped.push(`${name}(${code})${existing.get(code).name !== name ? ` ※登録済みの名前は「${existing.get(code).name}」` : ""}`); continue; }
+    rows.push({name, code, employType, affiliation, hireDate: hire.value});
+  }
+  if(!rows.length && !errors.length) errors.push(skipped.length ? "全員がすでに登録済みでした。" : "見出しの下に、スタッフの行がありませんでした。");
+  return {rows, skipped, errors};
+}
+function buildImportedStaff(rows, startFy, startPeriod){
+  const startIdx = PERIODS.indexOf(startPeriod);
+  const firstOrder = Math.max(-1, ...(state?.staff || []).map(s=> Number.isFinite(s.order) ? s.order : -1)) + 1; // 先に登録した店長などの後ろに並べる
+  return rows.map((r, i)=>{
+    const yearData = {};
+    state.years.forEach(fy=>{
+      const p = emptyPeriods();
+      PERIODS.forEach((period, pi)=>{ if(Number(fy) < Number(startFy) || (fy === startFy && pi < startIdx)) p[period].exempt = true; });
+      yearData[fy] = p;
+    });
+    // id は社員CDから決める(2台で同時に登録しても、同じ人が2人にならないように)。
+    // ただし、以前に削除した人と同じ id は、削除済みとして画面から外されるので、別の id にする
+    const baseId = `st-${r.code}`;
+    return {
+      id: deletedStaffIds.has(baseId) ? `${baseId}-${Date.now()}` : baseId, code: r.code, name: r.name, employType: r.employType, affiliation: r.affiliation, hireDate: r.hireDate,
+      status: "active", isEvaluator: false, isEvaluatee: r.employType !== "社員", isAdmin: r.employType === "社員", hasLogin: false,
+      growthNotes: [], assignedEvaluatorId: "", order: firstOrder + i, yearData,
+    };
+  });
+}
+function renderStoreImportCard(){
+  const card = document.createElement("div");
+  card.className = "card";
+  if(!STORE_INFO[STORE_ID]){
+    card.innerHTML = `<div style="font-weight:800;font-size:15px;margin-bottom:6px;">Excelからスタッフをまとめて登録</div>
+      <div style="font-size:13px;line-height:1.7;background:var(--amber-bg);color:var(--ink);border-radius:8px;padding:10px 12px;">
+      この店舗(${esc(STORE_ID)})の店舗名が、アプリに登録されていません。URLの店舗IDが正しいか確かめてください。正しい場合は、店舗名をアプリに登録してから使えます。</div>`;
+    return card;
+  }
+  const { fiscalYear, period } = computeCurrentPeriodDefault();
+  const options = state.years.flatMap(fy=> PERIODS.map(p=>{
+    const selected = fy === fiscalYear && p === period ? "selected" : "";
+    return `<option value="${esc(fy)}|${esc(p)}" ${selected}>${esc(fy)}年度 ${esc(periodName(p))}</option>`;
+  })).join("");
+  card.innerHTML = `<div style="font-weight:800;font-size:15px;margin-bottom:6px;">Excelからスタッフをまとめて登録</div>
+    <div style="font-size:12.5px;color:var(--muted);line-height:1.7;margin-bottom:10px;">
+      ${esc(STORE_NAME)}の立ち上げ用です。1枚目のシートの1行目に「社員名」「社員CD」「雇用区分」「所属」「入社日」があるExcelを選んでください(下の「見本のExcel」で、見出しだけのファイルを保存できます)。<br>
+      雇用区分は「社員・パート・アルバイト」、所属は「ホール・キッチン・両方(2刀流)」で書きます。入社日は空欄でも登録できます。<br>
+      社員は管理者になります。すでに登録済みの社員CD(店長など)の行は登録しません。ログインは作りません。<br>
+      管理者以外のスタッフを登録すると、この欄は表示されなくなります。</div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;">
+      <div style="min-width:200px;"><label>Excelファイル</label><input id="si-file" type="file" accept=".xlsx,.xls"></div>
+      <div style="min-width:180px;"><label>最初の評価(これより前は評価対象外)</label><select id="si-start">${options}</select></div>
+    </div>`;
+  const btn = document.createElement("button");
+  btn.className = "primary";
+  btn.style.marginTop = "12px";
+  btn.textContent = "読み込む";
+  btn.onclick = async ()=>{
+    const file = card.querySelector("#si-file").files[0];
+    const [startFy, startPeriod] = card.querySelector("#si-start").value.split("|");
+    if(!file){ showToast("ファイルを選んでください"); return; }
+    if(typeof window.XLSX === "undefined"){ showModal("Excel読み込み機能の読み込みに失敗しました。ページを再読み込みしてください。", ()=>{}, {confirmLabel:"わかりました", cancelLabel:"閉じる"}); return; }
+    let parsed;
+    try{
+      parsed = parseStoreStaffWorkbook(window.XLSX.read(new Uint8Array(await file.arrayBuffer()), {type:"array"}));
+    }catch(e){
+      console.error("Excelの読み込みに失敗", e);
+      showModal("Excelファイルを読めませんでした。ファイルの形式を確かめてください。", ()=>{}, {confirmLabel:"わかりました", cancelLabel:"閉じる"});
+      return;
+    }
+    if(parsed.errors.length){
+      showModal(`登録しませんでした。次の点をExcelで直してから、もう一度読み込んでください。\n\n${parsed.errors.join("\n")}`, ()=>{}, {confirmLabel:"わかりました", cancelLabel:"閉じる"});
+      return;
+    }
+    const rows = parsed.rows;
+    const count = (key, val)=> rows.filter(r=> r[key] === val).length;
+    const admins = rows.filter(r=> r.employType === "社員");
+    const lines = [
+      `${STORE_NAME}に、${rows.length}人を登録します。`,
+      `・社員 ${admins.length}人(管理者になります):${admins.map(r=> `${r.name}(${r.code})`).join("、") || "なし"}`,
+      `・パート ${count("employType","パート")}人、アルバイト ${count("employType","アルバイト")}人`,
+      `・所属:ホール ${count("affiliation","ホール")}人、キッチン ${count("affiliation","キッチン")}人、両方 ${count("affiliation","両方")}人`,
+      `・入社日が空欄:${rows.filter(r=> !r.hireDate).length}人`,
+      `・最初の評価:${startFy}年度 ${periodName(startPeriod)}(それより前は評価対象外)`,
+      ...(parsed.skipped.length ? [`・すでに登録済みのため、登録しない人 ${parsed.skipped.length}人:${parsed.skipped.join("、")}`] : []),
+      "",
+      "登録したあとで、まとめて取り消すことはできません。人数と管理者を確かめてから押してください。",
+    ];
+    showModal(lines.join("\n"), ()=> registerImportedStaff(rows, startFy, startPeriod), {confirmLabel:"登録する"});
+  };
+  const tplBtn = document.createElement("button");
+  tplBtn.className = "btn-ghost";
+  tplBtn.style.cssText = "margin-top:12px;margin-left:8px;";
+  tplBtn.textContent = "見本のExcel";
+  tplBtn.onclick = ()=>{
+    if(typeof window.XLSX === "undefined"){ showToast("Excel機能の読み込みに失敗しました。ページを再読み込みしてください"); return; }
+    const wb = window.XLSX.utils.book_new();
+    window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.aoa_to_sheet([STORE_IMPORT_HEADERS]), "スタッフ");
+    window.XLSX.writeFile(wb, "スタッフ登録の見本.xlsx"); // 見出しだけ(例の行を入れると、消し忘れて登録されるため)
+  };
+  card.appendChild(btn);
+  card.appendChild(tplBtn);
+  return card;
+}
+async function registerImportedStaff(rows, startFy, startPeriod){
+  if(storeImportRunning) return;
+  if(!canImportStoreStaff()){ // 確認の画面を出している間に、別の端末で登録された場合など
+    showModal("この店舗にはすでに管理者以外のスタッフがいるため、登録しませんでした。", ()=>{}, {confirmLabel:"わかりました", cancelLabel:"閉じる"});
+    render(); return;
+  }
+  storeImportRunning = true;
+  try{
+    const added = buildImportedStaff(rows, startFy, startPeriod);
+    state.staff.push(...added);
+    logGenericChange(`${added.length}人`, "スタッフ", "なし", "Excelから登録");
+    render();
+    const ok = await saveState();
+    if(ok){
+      const admins = added.filter(s=> s.isAdmin).length;
+      showModal(`${added.length}人を登録しました。\n\n次に、管理者(社員${admins}人)の「ログイン設定」を1人ずつ押し、人ごとに違うパスワードを入れてください。同じパスワードだと、それを知っている人が管理者として全員分を読み書きできてしまうためです。\nそのあと「未設定の${bulkLoginTargets().length}人のログインをまとめて作成」で、ほかの人のログインを作ります。`, ()=>{}, {confirmLabel:"わかりました", cancelLabel:"閉じる"});
+    }
+  } finally {
+    storeImportRunning = false;
+    render();
+  }
+}
+
 function renderStaffAdmin(){
   const wrap = document.createElement("div");
   const h = document.createElement("h2");
@@ -3743,6 +3961,9 @@ function renderStaffAdmin(){
     wrap.appendChild(denied);
     return wrap;
   }
+
+  // 新しい店舗の立ち上げ:Excelからスタッフをまとめて登録(千葉NT以外で、まだ管理者しかいない店舗だけ)
+  if(STORE_ID !== DEFAULT_STORE_ID && storeHasOnlyAdmins()) wrap.appendChild(renderStoreImportCard());
 
   // 新規追加フォーム
   const addCard = document.createElement("div");
