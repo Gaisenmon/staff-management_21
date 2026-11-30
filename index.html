@@ -156,6 +156,15 @@
 
   button.primary{background:var(--ember);color:#fff;border:none;border-radius:8px;padding:10px 20px;font-weight:800;font-size:13.5px;cursor:pointer;font-family:inherit;}
   button.primary:hover{background:var(--ember-dark);}
+  /* 評価入力で「保存して次へ」「確定」から次の人へ移ったとき、人が替わったことに気づけるよう、右から送り込み、名前欄を一瞬光らせる。
+     overflow-x:clip は、送り込みの途中に横スクロールが出ないようにするため(hidden だと下の固定ボタン行の sticky が効かなくなる) */
+  @keyframes entry-slide-in{from{opacity:0;transform:translateX(40px);}to{opacity:1;transform:none;}}
+  @keyframes entry-name-flash{0%,45%{background:var(--amber-bg);box-shadow:0 0 0 3px var(--amber);}100%{background:#fff;box-shadow:0 0 0 0 transparent;}}
+  .entry-advanced{overflow-x:clip;}
+  .entry-advanced > .card{animation:entry-slide-in .28s ease-out;}
+  .entry-advanced .staff-picker input[type=text]{animation:entry-name-flash 1.4s ease-out;}
+  /* 端末で「視差効果を減らす」を選んでいる人には動かさない(名前欄の色だけ残す) */
+  @media (prefers-reduced-motion: reduce){ .entry-advanced > .card{animation:none;} }
   .save-toast{position:fixed;top:14px;left:50%;transform:translateX(-50%) translateY(-20px);background:var(--charcoal);color:#fff;padding:10px 20px;border-radius:30px;font-size:13px;font-weight:700;opacity:0;transition:.25s;pointer-events:none;z-index:50;}
   .save-toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
 
@@ -2196,6 +2205,7 @@ function renderDashboard(){
 
 /* ---------- ATS評価入力(紙の評価票と同じ表レイアウト・4期間分の履歴を保持) ---------- */
 let entrySelectedId = null;
+let entryAdvanced = false; // 「保存して次へ」「確定」で次の人へ移った直後の1回の描画だけ true(送り込みの動きを付ける)
 let editingStaffId = null; // スタッフマスタでの編集中スタッフID(再描画をまたいで保持する必要があるためトップレベル)
 /* 名前で絞り込める検索欄。プルダウンだと人数が多い時に探しづらいための代替。
    input+datalistではなく自前でドロップダウンパネルを描画している(iOS Safariでdatalistの候補が
@@ -2281,6 +2291,8 @@ function clonePeriod(p){ return JSON.parse(JSON.stringify(p)); }
 
 function renderEntry(){
   const wrap = document.createElement("div");
+  // 他の人の保存による描き直しなどでは動かさないよう、使ったらすぐ戻す
+  if(entryAdvanced){ wrap.className = "entry-advanced"; entryAdvanced = false; }
   const h = document.createElement("h2");
   h.className = "title";
   h.textContent = "ATS評価入力";
@@ -2551,7 +2563,7 @@ function renderEntry(){
         const idx = visibleStaff.findIndex(s=>s.id===entrySelectedId);
         const nextDoing = [...visibleStaff.slice(idx+1), ...visibleStaff.slice(0, Math.max(idx, 0))]
           .find(s=> evalStatus(s, selectedYear, entrySelectedPeriod) === "doing");
-        if(nextDoing) entrySelectedId = nextDoing.id;
+        if(nextDoing){ entrySelectedId = nextDoing.id; entryAdvanced = true; }
         // 保存が終わると「保存しました」が出るので、そのあとに上書きして、どこへ進んだかを知らせる(保存に失敗したときは失敗の案内を優先)
         saving.then(ok=>{ if(ok) showToast(nextDoing ? `確定しました。次は${nextDoing.name}さんです` : "確定しました。入力中の人はほかにいません"); });
         render();
@@ -2567,7 +2579,8 @@ function renderEntry(){
       periodData.saved = true;
       diffAndLog(staffObj, selectedYear, entrySelectedPeriod, editSnapshots[key], periodData);
       editSnapshots[key] = clonePeriod(periodData);
-      saveState();
+      const saving = saveState();
+      const prevId = entrySelectedId;
       // 自分の担当者を評価中なら、担当のうち次の未確定の人へ。それ以外は一覧の次の人へ
       const me = currentStaffObj();
       const mine = me ? assigneesOf(me.id) : [];
@@ -2579,6 +2592,12 @@ function renderEntry(){
       } else {
         const idx = visibleStaff.findIndex(s=>s.id===entrySelectedId);
         if(idx !== -1 && idx < visibleStaff.length-1) entrySelectedId = visibleStaff[idx+1].id;
+      }
+      if(entrySelectedId !== prevId){
+        entryAdvanced = true;
+        // 画面の下で押すと名前欄が見えないので、上に出る案内でも次の人を知らせる(確定と同じく、保存の案内のあとに上書きする)
+        const nextName = state.staff.find(s=>s.id===entrySelectedId)?.name;
+        saving.then(ok=>{ if(ok && nextName) showToast(`保存しました。次は${nextName}さんです`); });
       }
       render();
     };
