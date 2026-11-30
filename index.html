@@ -165,6 +165,20 @@
   .entry-advanced .staff-picker input[type=text]{animation:entry-name-flash 1.4s ease-out;}
   /* 端末で「視差効果を減らす」を選んでいる人には動かさない(名前欄の色だけ残す) */
   @media (prefers-reduced-motion: reduce){ .entry-advanced > .card{animation:none;} }
+  /* 小窓(確認・選択・入力)を開いたとき、背景をふわっと暗くし、小窓を少し下から出す。一瞬で出ると何が出たかに気づきにくいため。
+     スマホでボタンだけの小窓(.sheet:確認・選択)は、画面の下に付けて下からせり上げる(親指でボタンに届きやすい)。
+     入力欄のある小窓は、キーボードに隠れないよう、今までどおり真ん中に出す。
+     小窓の位置は各関数の style で書いているので、上書きに !important が要る */
+  @keyframes modal-fade{from{opacity:0;}to{opacity:1;}}
+  @keyframes modal-pop{from{opacity:0;transform:translateY(10px) scale(.97);}to{opacity:1;transform:none;}}
+  @keyframes modal-rise{from{transform:translateY(100%);}to{transform:none;}}
+  .modal-overlay{animation:modal-fade .18s ease-out;}
+  .modal-box{animation:modal-pop .2s ease-out;}
+  body.mobile-mode .modal-overlay.sheet{align-items:flex-end !important;padding:0 !important;}
+  body.mobile-mode .modal-overlay.sheet .modal-box{max-width:none !important;border-radius:16px 16px 0 0 !important;padding-bottom:calc(22px + env(safe-area-inset-bottom)) !important;animation:modal-rise .24s ease-out;}
+  @media (prefers-reduced-motion: reduce){ .modal-overlay, .modal-box{animation:none !important;} }
+  /* 小窓の入力欄は各関数の style で14pxにしているため、上のスマホ用16pxの指定が効かない。iOSの自動ズームを防ぐため上書きする */
+  body.mobile-mode .modal-box input{font-size:16px !important;}
   .save-toast{position:fixed;top:14px;left:50%;transform:translateX(-50%) translateY(-20px);background:var(--charcoal);color:#fff;padding:10px 20px;border-radius:30px;font-size:13px;font-weight:700;opacity:0;transition:.25s;pointer-events:none;z-index:50;}
   .save-toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
 
@@ -1147,8 +1161,10 @@ function showModal(message, onConfirm, opts){
   opts = opts || {};
   const overlay = document.createElement("div");
   overlay.style.cssText = "position:fixed;inset:0;background:rgba(36,30,25,0.55);z-index:200;display:flex;align-items:center;justify-content:center;padding:20px;";
+  overlay.className = "modal-overlay sheet";
   const box = document.createElement("div");
   box.style.cssText = "background:#fff;border-radius:14px;padding:22px;max-width:380px;width:100%;box-shadow:0 12px 40px rgba(0,0,0,.28);";
+  box.className = "modal-box";
   const msg = document.createElement("div");
   msg.style.cssText = "font-size:14px;line-height:1.8;color:var(--ink);margin-bottom:20px;white-space:pre-wrap;max-height:60vh;overflow-y:auto;"; // 一括作成の結果など、長い文でもボタンに届くように
   msg.textContent = message;
@@ -1185,8 +1201,10 @@ function showModal(message, onConfirm, opts){
 function showChoiceModal(message, choices){
   const overlay = document.createElement("div");
   overlay.style.cssText = "position:fixed;inset:0;background:rgba(36,30,25,0.55);z-index:200;display:flex;align-items:center;justify-content:center;padding:20px;";
+  overlay.className = "modal-overlay sheet";
   const box = document.createElement("div");
   box.style.cssText = "background:#fff;border-radius:14px;padding:22px;max-width:380px;width:100%;box-shadow:0 12px 40px rgba(0,0,0,.28);";
+  box.className = "modal-box";
   const msg = document.createElement("div");
   msg.style.cssText = "font-size:14px;line-height:1.8;color:var(--ink);margin-bottom:18px;white-space:pre-wrap;max-height:60vh;overflow-y:auto;";
   msg.textContent = message;
@@ -1215,8 +1233,10 @@ function showInputModal(message, onSubmit, opts){
   opts = opts || {};
   const overlay = document.createElement("div");
   overlay.style.cssText = "position:fixed;inset:0;background:rgba(36,30,25,0.55);z-index:200;display:flex;align-items:center;justify-content:center;padding:20px;";
+  overlay.className = "modal-overlay";
   const box = document.createElement("div");
   box.style.cssText = "background:#fff;border-radius:14px;padding:22px;max-width:380px;width:100%;box-shadow:0 12px 40px rgba(0,0,0,.28);";
+  box.className = "modal-box";
   const msg = document.createElement("div");
   msg.style.cssText = "font-size:14px;line-height:1.7;color:var(--ink);margin-bottom:14px;white-space:pre-wrap;";
   msg.textContent = message;
@@ -1264,8 +1284,10 @@ function showTwoInputModal(message, onSubmit, opts){
   opts = opts || {};
   const overlay = document.createElement("div");
   overlay.style.cssText = "position:fixed;inset:0;background:rgba(36,30,25,0.55);z-index:200;display:flex;align-items:center;justify-content:center;padding:20px;";
+  overlay.className = "modal-overlay";
   const box = document.createElement("div");
   box.style.cssText = "background:#fff;border-radius:14px;padding:22px;max-width:380px;width:100%;box-shadow:0 12px 40px rgba(0,0,0,.28);";
+  box.className = "modal-box";
   const msg = document.createElement("div");
   msg.style.cssText = "font-size:14px;line-height:1.7;color:var(--ink);margin-bottom:14px;white-space:pre-wrap;";
   msg.textContent = message;
