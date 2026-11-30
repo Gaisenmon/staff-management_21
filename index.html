@@ -246,6 +246,21 @@
   details.fold-card > summary::after{content:"▸ 開く";font-size:12px;color:var(--muted);font-weight:700;}
   details.fold-card[open] > summary::after{content:"▾ 閉じる";}
   /* 点数入力(評価入力・自己評価共通) */
+  /* 自己評価の手順(区分ごとに分ける)。帯の1つ1つを押すと、その手順へ移れる */
+  .self-stepper{margin-bottom:12px;}
+  .self-step-label{font-weight:800;font-size:15px;margin-bottom:8px;color:var(--ink);}
+  .self-step-label span{display:inline-block;background:var(--ember);color:#fff;border-radius:20px;padding:2px 10px;font-size:12px;margin-right:8px;vertical-align:2px;}
+  .self-step-bar{display:flex;gap:6px;}
+  .self-step-seg{flex:1 1 0;height:8px;padding:0;border:none;border-radius:4px;background:var(--line);cursor:pointer;}
+  .self-step-seg.done{background:var(--amber);}
+  .self-step-seg.current{background:var(--ember);}
+  /* 帯は細いので、指で押しやすいよう押せる範囲だけ上下に広げる */
+  body.mobile-mode .self-step-seg{height:10px;background-clip:content-box;padding:8px 0;box-sizing:content-box;}
+  @keyframes step-in-next{from{opacity:0;transform:translateX(32px);}to{opacity:1;transform:none;}}
+  @keyframes step-in-prev{from{opacity:0;transform:translateX(-32px);}to{opacity:1;transform:none;}}
+  .score-list.step-in-next{animation:step-in-next .25s ease-out;}
+  .score-list.step-in-prev{animation:step-in-prev .25s ease-out;}
+  @media (prefers-reduced-motion: reduce){ .score-list.step-in-next, .score-list.step-in-prev{animation:none;} }
   .score-list{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff;}
   .score-cat{font-weight:800;font-size:12.5px;padding:7px 12px;border-top:1px solid var(--line);}
   .score-cat:first-child{border-top:none;}
@@ -2332,6 +2347,8 @@ let personalChartPeriod = null; // ATS評価-個人のレーダーチャート�
 let nineboxPeriod = null; // 9BOXマップ用(初回ロード時に自動設定)
 let myPagePeriod = null;  // マイページ用(初回ロード時に自動設定)
 let mySelfPeriod = null;  // 自己評価・目標設定用(初回ロード時に自動設定)
+let mySelfStep = 0;       // 自己評価の今の手順(CATEGORIES の番号)。評価時期を変えたり、ホーム・マイページから入ったときは最初に戻す
+let mySelfStepDir = 0;    // 手順を移った直後の1回の描画だけ 1(次へ)/-1(戻る)。送り込む向きに使う
 let goalTrainingPeriod = null; // 目標・教育タブ用(初回ロード時に自動設定)
 let nineboxFilter = "all"; // all | hall | kitchen
 const CAT_CLASS = {kitchen:"cat-kitchen", hall:"cat-hall", special:"cat-special", shift:"cat-shift", attitude:"cat-attitude"};
@@ -2686,11 +2703,11 @@ function renderEntry(){
 /* 評価入力・自己評価で共通の点数表(チップ)。
    チップ押下時にrender()を呼ぶと画面全体が再構築され横スクロール位置が戻るため、
    値の更新とその行の見た目だけをその場で切り替え、追加処理はonChangeに任せる。 */
-function buildScoreChipTable(scores, {locked=false, onChange=()=>{}} = {}){
+function buildScoreChipTable(scores, {locked=false, onChange=()=>{}, cats=CATEGORIES} = {}){ // cats:一部の区分だけ出すとき(自己評価の手順)
   const list = document.createElement("div");
   list.className = "score-list";
   if(locked) list.style.opacity = "0.6";
-  CATEGORIES.forEach(cat=>{
+  cats.forEach(cat=>{
     const head = document.createElement("div");
     head.className = "score-cat " + CAT_CLASS[cat.id];
     head.textContent = cat.label;
@@ -4836,7 +4853,7 @@ function renderHomeGeneral(){
   } else if(pd.exempt){
     addTask(`${periodName(homePeriod)}は評価の対象外です`, null, null, true);
   } else if(!pd.selfSubmitted){
-    addTask(`${periodFull(homePeriod)}の自己評価がまだです`, "自己評価をする", ()=>{ mySelfPeriod = homePeriod; activeTab = "mySelfEval"; render(); });
+    addTask(`${periodFull(homePeriod)}の自己評価がまだです`, "自己評価をする", ()=>{ mySelfPeriod = homePeriod; mySelfStep = 0; activeTab = "mySelfEval"; render(); });
   } else if(!pd.confirmed){
     addTask("自己評価は提出済みです。評価者の確定を待っています", null, null, true);
   } else if(resultNews(me, selectedYear)[homePeriod]){
@@ -4912,7 +4929,7 @@ function renderMyPage(){
       const gotoBtn = document.createElement("button");
       gotoBtn.className = "primary";
       gotoBtn.textContent = "自己評価を入力する";
-      gotoBtn.onclick = ()=>{ mySelfPeriod = myPagePeriod; activeTab = "mySelfEval"; render(); };
+      gotoBtn.onclick = ()=>{ mySelfPeriod = myPagePeriod; mySelfStep = 0; activeTab = "mySelfEval"; render(); };
       lockedCard.appendChild(gotoBtn);
     }
     wrap.appendChild(lockedCard);
@@ -5072,7 +5089,7 @@ function renderMySelfEval(){
   h.textContent = `自己評価(${selectedYear}年度)`;
   titleRow.appendChild(h);
   wrap.appendChild(titleRow);
-  wrap.appendChild(renderPeriodButtons(mySelfPeriod, (p)=> guardedNavigate(()=>{ mySelfPeriod = p; render(); })));
+  wrap.appendChild(renderPeriodButtons(mySelfPeriod, (p)=> guardedNavigate(()=>{ mySelfPeriod = p; mySelfStep = 0; render(); })));
   if(!unsaved) selfEvalSnapshot = JSON.parse(JSON.stringify(pd.selfScores)); // 「保存せず移動」で戻す先
   leaveGuard = {
     save: ()=> saveState(), // 提出はせず、下書きとして保存
@@ -5094,11 +5111,65 @@ function renderMySelfEval(){
   subTitle.textContent = `${periodFull(mySelfPeriod)}の自己チェック(自分が今どのレベルだと思うか)`;
   card.appendChild(subTitle);
 
-  const tableWrap = buildScoreChipTable(pd.selfScores, {onChange: markDirty});
+  // 25項目を1枚に並べるとスマホでは縦に長く、途中でやめやすいので、区分ごとの手順に分ける。
+  // 手順を移っても保存はしない(点数は手元に残り、提出で保存。別の画面へ移るときは今までどおり確認が出る)
+  const stepCount = CATEGORIES.length;
+  mySelfStep = Math.min(Math.max(mySelfStep, 0), stepCount - 1);
+  const goStep = (i)=>{
+    if(i === mySelfStep) return;
+    mySelfStepDir = i > mySelfStep ? 1 : -1;
+    mySelfStep = i;
+    render();
+    window.scrollTo(0, 0);
+  };
+  card.style.overflowX = "clip"; // 手順を移るときの送り込みで、横スクロールが出ないように(hidden だと下の固定ボタン行の sticky が効かない)
+  const stepper = document.createElement("div");
+  stepper.className = "self-stepper";
+  const stepLabel = document.createElement("div");
+  stepLabel.className = "self-step-label";
+  stepLabel.innerHTML = `<span>手順 ${mySelfStep+1}/${stepCount}</span>${esc(CATEGORIES[mySelfStep].label)}`;
+  stepper.appendChild(stepLabel);
+  const bar = document.createElement("div");
+  bar.className = "self-step-bar";
+  CATEGORIES.forEach((cat, i)=>{
+    const seg = document.createElement("button");
+    seg.type = "button";
+    seg.className = "self-step-seg" + (i < mySelfStep ? " done" : i === mySelfStep ? " current" : "");
+    seg.title = cat.label;
+    seg.setAttribute("aria-label", `${cat.label}へ移る`);
+    seg.onclick = ()=> goStep(i);
+    bar.appendChild(seg);
+  });
+  stepper.appendChild(bar);
+  card.appendChild(stepper);
+
+  const tableWrap = buildScoreChipTable(pd.selfScores, {onChange: markDirty, cats: [CATEGORIES[mySelfStep]]});
+  if(mySelfStepDir) tableWrap.classList.add(mySelfStepDir > 0 ? "step-in-next" : "step-in-prev");
+  mySelfStepDir = 0; // 他の端末の更新などによる描き直しでは動かさない
   card.appendChild(tableWrap);
 
   const saveRow = document.createElement("div");
   saveRow.className = "sticky-actions";
+  const isLast = mySelfStep === stepCount - 1;
+  if(mySelfStep > 0){
+    const backBtn = document.createElement("button");
+    backBtn.className = "primary";
+    backBtn.style.background = "var(--muted)";
+    backBtn.style.marginLeft = "0"; // 「戻る」は左、「次へ」「提出」は右に置く
+    backBtn.textContent = "戻る";
+    backBtn.onclick = ()=> goStep(mySelfStep - 1);
+    saveRow.appendChild(backBtn);
+  }
+  if(!isLast){ // 手順の番号は上に出ているので、ここは1行に収まるようボタンだけにする
+    const nextBtn = document.createElement("button");
+    nextBtn.className = "primary";
+    nextBtn.textContent = `次へ:${CATEGORIES[mySelfStep+1].label}`;
+    nextBtn.onclick = ()=> goStep(mySelfStep + 1);
+    saveRow.appendChild(nextBtn);
+    card.appendChild(saveRow);
+    wrap.appendChild(card);
+    return wrap;
+  }
   const note = document.createElement("span");
   note.className = "note";
   note.textContent = "提出すると、評価者の確定後にマイページで比較が見られるようになります。";
@@ -5111,6 +5182,7 @@ function renderMySelfEval(){
     clearDirty();
     if(!(await saveState())) return; // 保存できなかったら、この画面に残る(保存失敗の案内が出る)
     myPagePeriod = mySelfPeriod;
+    mySelfStep = 0; // 次に開いたときは最初の手順から
     activeTab = "myPage";
     render();
   };
