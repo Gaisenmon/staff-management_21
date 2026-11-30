@@ -229,6 +229,11 @@
   body.has-bottom-nav main{padding-bottom:96px !important;}
   body.has-bottom-nav .sticky-actions{bottom:58px;}
   body.has-bottom-nav header{padding-bottom:12px;}
+  /* スマホの管理者画面:少し上に戻したときだけ、タブの行を細い帯として画面の上に出す(位置と高さは refreshTabFollow が決める)。
+     top をマイナスにした sticky なので、止まったときはタブの行とオレンジの線だけが見える */
+  body.mobile-mode header.hdr-follow{position:sticky;top:var(--hdr-top);z-index:40;transition:transform .2s ease-out;}
+  body.mobile-mode header.hdr-follow.hdr-hidden{transform:translateY(calc(-1 * var(--hdr-bar)));}
+  @media (prefers-reduced-motion: reduce){ body.mobile-mode header.hdr-follow{transition:none;} }
   /* マイページ:ズレ一覧・折りたたみカード */
   .diff-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:9px 2px;border-top:1px solid var(--line);font-size:13.5px;}
   .diff-row .nm{font-weight:800;flex:1 1 110px;}
@@ -1681,6 +1686,7 @@ function renderTabs(){
   // 一般ユーザーはタブが少ないので、スマホでは画面下の固定ナビにする
   nav.classList.toggle("general-nav", !adminView);
   document.body.classList.toggle("has-bottom-nav", !adminView && displayMode==="mobile");
+  setTimeout(refreshTabFollow, 0); // タブを描き終えてから、帯の高さを測り直す(管理者⇔自分の評価の切り替えで出す・出さないも変わる)
   if(!tabsToUse.some(t=>t.id===activeTab)){
     activeTab = tabsToUse[0].id;
   }
@@ -1816,7 +1822,44 @@ const narrowQuery = (typeof window!=="undefined" && window.matchMedia) ? window.
 let displayMode = narrowQuery && narrowQuery.matches ? "mobile" : "pc";
 function applyDisplayMode(){
   document.body.classList.toggle("mobile-mode", displayMode==="mobile");
+  refreshTabFollow();
 }
+
+/* スマホの管理者画面では、下に送るとタブ(画面の上の部分)がページと一緒に消える。
+   長い画面から別のタブへ移るのに一番上まで戻らなくて済むよう、少し上に戻したときだけタブの行を細い帯として出し、
+   また下に送ると隠す。下の固定ナビがある一般スタッフの画面とPCでは何もしない */
+let tabFollowLastY = 0;
+let tabFollowTicking = false;
+function refreshTabFollow(){
+  tabFollowTicking = false;
+  const header = document.querySelector("#app header");
+  const nav = document.getElementById("tabs");
+  if(!header || !nav) return;
+  const y = Math.max(0, window.scrollY); // iOSで一番上を越えて引っ張ったときのマイナスを除く
+  const on = document.body.classList.contains("mobile-mode") && !document.body.classList.contains("has-bottom-nav") && nav.children.length > 0;
+  if(!on){
+    header.classList.remove("hdr-follow", "hdr-hidden");
+    tabFollowLastY = y;
+    return;
+  }
+  const border = parseFloat(getComputedStyle(header).borderBottomWidth) || 0;
+  const barH = nav.offsetHeight + border;     // 帯として見せる高さ(タブの行+下のオレンジの線)
+  const stickAt = header.offsetHeight - barH; // ここまで送ると上の部分が隠れ、タブの行だけが残る
+  header.style.setProperty("--hdr-top", `${-stickAt}px`);
+  header.style.setProperty("--hdr-bar", `${barH}px`);
+  header.classList.add("hdr-follow");
+  const dy = y - tabFollowLastY;
+  if(y <= stickAt){ header.classList.remove("hdr-hidden"); tabFollowLastY = y; return; } // 上の部分が見えている間はいつもどおり
+  // 指の小さな揺れで出たり消えたりしないよう、少し動いてから判断する
+  if(dy > 6){ header.classList.add("hdr-hidden"); tabFollowLastY = y; }
+  else if(dy < -6){ header.classList.remove("hdr-hidden"); tabFollowLastY = y; }
+}
+window.addEventListener("scroll", ()=>{
+  if(tabFollowTicking) return;
+  tabFollowTicking = true;
+  requestAnimationFrame(refreshTabFollow);
+}, {passive:true});
+window.addEventListener("resize", refreshTabFollow);
 if(narrowQuery){
   const onWidthChange = (e)=>{
     const next = e.matches ? "mobile" : "pc";
