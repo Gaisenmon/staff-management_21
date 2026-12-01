@@ -877,10 +877,9 @@ async function saveStateNow(){
   // ---- 変更履歴(1件ずつ。一般スタッフも追加はできるが、読めるのは管理者・評価者だけ) ----
   const baseHistIds = new Set((lastServerHistory||[]).map(h=>h.id));
   const localHist = state.history || [];
-  const localHistIds = new Set(localHist.map(h=>h.id));
   const histUpd = {};
   localHist.forEach(h=>{ if(h && h.id && !baseHistIds.has(h.id)) histUpd[h.id] = h; });
-  if(admin) (lastServerHistory||[]).forEach(h=>{ if(!localHistIds.has(h.id)) histUpd[h.id] = null; });
+  // 画面から履歴を消す操作はなくした(2026-12)ので、ここでは追加だけを書く。1年より前の分の移動は archiveOldHistory が行う
   if(Object.keys(histUpd).length){
     try{
       await update(historyRef, histUpd);
@@ -3790,16 +3789,40 @@ function renderShifts(){
           render();
           return;
         }
-        const payload = { ...parsed, uploadedAt: new Date().toISOString() };
-        await set(ref(db, `stores/${STORE_ID}/shifts/${targetDate}`), payload);
-        await set(ref(db, `stores/${STORE_ID}/shiftDates/${targetDate}`), Date.now()); // 取り込んだ時刻(他端末が再取り込みに気づけるように)
-        shiftDataCache[targetDate] = payload;
-        if(shiftDateListCache !== null && !shiftDateListCache.includes(targetDate)){
-          shiftDateListCache.push(targetDate);
-          shiftDateListCache.sort();
-        }
-        shiftUploadStatus = {type:"success", message:`${targetDate}のシフトを取り込みました(${parsed.staff.length}名分)。`};
-        render();
+        /* すでに取り込んである日なら、置き換える前に確かめる。ファイル名から日付が自動で入るので、
+           別の日のファイルを選ぶと気づかないまま前のデータが消えていたため。
+           他の端末が取り込んだ分もあるので、手元の一覧ではなくサーバーに聞く */
+        const [idxSnap, prevAtSnap] = await Promise.all([
+          get(ref(db, `stores/${STORE_ID}/shiftDates/${targetDate}`)),
+          get(ref(db, `stores/${STORE_ID}/shifts/${targetDate}/uploadedAt`)),
+        ]);
+        const write = async (replacing)=>{
+          try{
+            const payload = { ...parsed, uploadedAt: new Date().toISOString() };
+            await set(ref(db, `stores/${STORE_ID}/shifts/${targetDate}`), payload);
+            await set(ref(db, `stores/${STORE_ID}/shiftDates/${targetDate}`), Date.now()); // 取り込んだ時刻(他端末が再取り込みに気づけるように)
+            shiftDataCache[targetDate] = payload;
+            if(shiftDateListCache !== null && !shiftDateListCache.includes(targetDate)){
+              shiftDateListCache.push(targetDate);
+              shiftDateListCache.sort();
+            }
+            if(replacing){
+              // 削除と同じく、置き換えたことを変更履歴に残す
+              logGenericChange("(シフトデータ)", "置き換え", targetDate, `${parsed.staff.length}名分`);
+              saveState();
+            }
+            shiftUploadStatus = {type:"success", message:`${targetDate}のシフトを${replacing ? "置き換えました" : "取り込みました"}(${parsed.staff.length}名分)。`};
+          }catch(err){
+            console.error(err);
+            shiftUploadStatus = {type:"error", message:"取り込みに失敗しました:" + (err.message||"")};
+          }
+          render();
+        };
+        if(!idxSnap.exists() && !prevAtSnap.exists()){ await write(false); return; }
+        const prevAt = prevAtSnap.val();
+        const prevLabel = prevAt ? `(前回の取り込み:${new Date(prevAt).toLocaleString("ja-JP",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"})})` : "";
+        showModal(`${targetDate}のシフトは取り込み済みです${prevLabel}。\n選んだファイルの内容(${parsed.staff.length}名分)で置き換えますか?前のデータは元に戻せません。`,
+          ()=>{ write(true); }, {confirmLabel:"置き換える"});
       }catch(err){
         console.error(err);
         shiftUploadStatus = {type:"error", message:"取り込みに失敗しました:" + (err.message||"")};
@@ -5299,9 +5322,6 @@ function renderGuideline(){
 }
 
 /* ============================== 変更履歴 ============================== */
-function trashIconSVG(){
-  return `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path></svg>`;
-}
 function renderHistory(){
   const wrap = document.createElement("div");
   const titleRow = document.createElement("div");
@@ -5310,23 +5330,8 @@ function renderHistory(){
   h.className = "title";
   h.textContent = "変更履歴";
   titleRow.appendChild(h);
-
-  if(state.history && state.history.length > 0 && isCurrentUserAdmin()){
-    const actions = document.createElement("div");
-    actions.style.cssText = "display:flex;gap:8px;";
-    const delAllBtn = document.createElement("button");
-    delAllBtn.textContent = "すべて削除";
-    delAllBtn.style.cssText = "background:#fff;border:1px solid #B23A2E;color:#B23A2E;border-radius:20px;padding:6px 16px;font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit;";
-    delAllBtn.onclick = ()=>{
-      showModal("変更履歴をすべて削除しますか?この操作は取り消せません。", ()=>{
-        state.history = [];
-        saveState();
-        render();
-      }, {confirmLabel:"すべて削除する"});
-    };
-    actions.appendChild(delAllBtn);
-    titleRow.appendChild(actions);
-  }
+  /* 変更履歴は「誰がいつ何を変えたか」の記録なので、画面からは消せないようにしている(2026-12 利用者の決定)。
+     1年より前の分は archiveOldHistory が保管分へ移すので、たまり続けて重くなることはない */
   wrap.appendChild(titleRow);
 
   const card = document.createElement("div");
@@ -5343,7 +5348,7 @@ function renderHistory(){
   const table = document.createElement("table");
   table.innerHTML = `
     <thead><tr>
-      <th>日時</th><th>操作者</th><th class="name-col">スタッフ</th><th>年度</th><th>評価時期</th><th>項目</th><th>変更前</th><th></th><th>変更後</th><th style="width:36px;"></th>
+      <th>日時</th><th>操作者</th><th class="name-col">スタッフ</th><th>年度</th><th>評価時期</th><th>項目</th><th>変更前</th><th></th><th>変更後</th>
     </tr></thead>
   `;
   const tbody = document.createElement("tbody");
@@ -5369,23 +5374,6 @@ function renderHistory(){
       td.textContent = c.text;
       tr.appendChild(td);
     });
-
-    const delTd = document.createElement("td");
-    if(isCurrentUserAdmin()){
-      const delBtn = document.createElement("button");
-      delBtn.innerHTML = trashIconSVG();
-      delBtn.title = "この履歴を削除";
-      delBtn.style.cssText = "background:transparent;border:none;color:var(--muted);cursor:pointer;padding:4px;display:flex;align-items:center;";
-      delBtn.onclick = ()=>{
-        showModal("この変更履歴を削除しますか?", ()=>{
-          state.history = state.history.filter(x => x.id !== en.id);
-          saveState();
-          render();
-        }, {confirmLabel:"削除する"});
-      };
-      delTd.appendChild(delBtn);
-    }
-    tr.appendChild(delTd);
     tbody.appendChild(tr);
   });
   table.appendChild(tbody);
