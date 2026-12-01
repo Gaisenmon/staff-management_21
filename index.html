@@ -3201,7 +3201,8 @@ function renderNinebox(){
    セルの塗りつぶし色で「誰が・いつ・何(ホール/キッチン/休憩等)をしているか」を
    表現しているため、色を凡例(シート内のC列ラベル+B列の色)と照合して読み取る。
    凡例はシートから毎回動的に読み取るので、色の意味が変わっても追従できる。 */
-function todayISO(){ return new Date().toISOString().slice(0,10); }
+/* 今日の日付(日本時間)。以前は toISOString() の世界標準時の日付で、日本時間の0:00〜8:59 は前の日になっていた */
+function todayISO(){ return jstParts().date; }
 let shiftSelectedDate = todayISO();
 let shiftUploadStatus = null;
 let shiftDataCache = {}; // {date: パース済みデータ|null(未取込確認済み)}
