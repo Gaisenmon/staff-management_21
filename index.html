@@ -41,6 +41,8 @@
 import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getDatabase, ref, set, get, onValue, runTransaction, update, connectDatabaseEmulator, goOffline, goOnline } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut, createUserWithEmailAndPassword, updatePassword, reauthenticateWithCredential, EmailAuthProvider, connectAuthEmulator } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+/* 計算の部分(画面にもデータベースにも触らないもの)。中身は js/model.js。?v= は model.js を変えるたびに新しくする */
+import { CATEGORIES, ALL_ITEMS, PERIODS, PERIOD_INFO, periodName, periodFull, starAt, scoreClass, starCount, totalScore, formatTotal, emptyScores, emptyPeriods, computeTenureText, computeTenureMonths, INITIAL_YEAR, jstParts, periodEndDate, isBeforeHire, canon, sameVal, isPlainObj, isIdArray, merge3, mergeHistoryForSave, computeCurrentPeriodDefault, csvEscape, affiliationMatches, clonePeriod, categoryPct, OPERATION_ITEMS, affiliationMatchesItem, itemAppliesToStaff, personalAchievementPct, todayISO, isValidShiftDate, timeStrToMinutes, hourLabel, importHeaderKey, toHalfDigits, importEmployType, importAffiliation, importDate } from "./js/model.js?v=20261202";
 
 /* ==============================================================
    会社用(赤門)本番接続。akamo-staff-management プロジェクトに接続。
@@ -113,87 +115,7 @@ const LOGIN_DOMAIN = "gaisenmon.local";
 function codeToEmail(code){ return `${code.trim()}@${LOGIN_DOMAIN}`; }
 
 /* ============================== 評価項目マスタ ============================== */
-const CATEGORIES = [
-  { id:"kitchen",  label:"①キッチン",   items:[
-    {name:"洗い場", max:4},{name:"サラキ", max:4},{name:"ファイヤー", max:4},{name:"バック", max:4},{name:"センター", max:4},
-  ]},
-  { id:"hall",     label:"②ホール",     items:[
-    {name:"オンリー", max:4},{name:"ドリンカー", max:4},{name:"出し", max:4},{name:"ご案内・電話", max:4},{name:"レジ", max:4},
-  ]},
-  { id:"special",  label:"③特殊技能",   items:[
-    {name:"夜集計", max:4},{name:"予約管理", max:5},{name:"従業員統率", max:5},{name:"肉カット", max:5, employTypeOnly:["社員"]},{name:"教育・評価", max:3},
-  ]},
-  { id:"shift",    label:"④シフト協力", items:[
-    {name:"シフト作成", max:5, employTypeOnly:["社員"]},{name:"土日祝60%／月", max:1},{name:"イベント参加", max:1},{name:"不足協力", max:1},{name:"長期繁忙期70%", max:1},
-  ]},
-  { id:"attitude", label:"⑤勤務態度",   items:[
-    {name:"遅刻・欠勤", max:1},{name:"シフト提出", max:1},{name:"服務規律", max:1},{name:"姿勢のルール", max:1},{name:"行事参加", max:1},
-  ]},
-];
-const ALL_ITEMS = CATEGORIES.flatMap(c => c.items.map(it => ({...it, categoryId:c.id})));
-const PERIODS = ["4月","7月","10月","1月"]; // データ上の評価時期の名前(保存済みデータとの互換のため変えない)
-/* 画面に出す名前。「4月」は2〜4月の働きぶりを5月に評価する回、という意味 */
-const PERIOD_INFO = {
-  "4月": {name:"5月評価",  range:"2〜4月分"},
-  "7月": {name:"8月評価",  range:"5〜7月分"},
-  "10月":{name:"11月評価", range:"8〜10月分"},
-  "1月": {name:"2月評価",  range:"11〜1月分"},
-};
-function periodName(p){ return PERIOD_INFO[p]?.name || p || "-"; }          // 例:5月評価
-function periodFull(p){ return PERIOD_INFO[p] ? `${PERIOD_INFO[p].name}(${PERIOD_INFO[p].range})` : (p || "-"); } // 例:5月評価(2〜4月分)
-function starAt(max){ return Math.min(3, max); }
-function scoreClass(value, max){
-  if(max > 0 && value === max) return "perfect";
-  const th = starAt(max);
-  if(value >= th) return "ready";
-  if(value >= 1) return "mid";
-  return "low";
-}
-function starCount(scores){
-  return ALL_ITEMS.filter(it => (scores[it.name] ?? 0) >= starAt(it.max)).length;
-}
-function totalScore(periodData){
-  return starCount(periodData.scores) + (periodData.bonus ?? 0);
-}
-function formatTotal(periodData){
-  return periodData.exempt ? "対象外" : String(totalScore(periodData));
-}
-function emptyScores(){
-  const s = {};
-  ALL_ITEMS.forEach(it => { s[it.name] = 0; });
-  return s;
-}
-function emptyPeriods(){
-  const p = {};
-  PERIODS.forEach(period => { p[period] = {
-    scores: emptyScores(), comment:"", evaluator:"", bonus:0, confirmed:false, exempt:false,
-    selfScores: emptyScores(), selfGoal:"", selfSubmitted:false, evaluatorGoal:"",
-  }; });
-  return p;
-}
-
-
-function computeTenureText(hireDateStr){
-  if(!hireDateStr) return "-";
-  const hire = new Date(hireDateStr);
-  const now = new Date();
-  let years = now.getFullYear() - hire.getFullYear();
-  let months = now.getMonth() - hire.getMonth();
-  if(now.getDate() < hire.getDate()) months -= 1;
-  if(months < 0){ years -= 1; months += 12; }
-  if(years < 0) return "-";
-  return `${years}年${months}ヶ月`;
-}
-function computeTenureMonths(hireDateStr){
-  if(!hireDateStr) return null;
-  const hire = new Date(hireDateStr);
-  const now = new Date();
-  if(isNaN(hire.getTime())) return null;
-  let months = (now.getFullYear()-hire.getFullYear())*12 + (now.getMonth()-hire.getMonth());
-  if(now.getDate() < hire.getDate()) months -= 1;
-  return months < 0 ? null : months;
-}
-const INITIAL_YEAR = "2026";
+/* 評価項目(CATEGORIES)・評価時期・点数・勤続・日付・3-wayマージ・集計・CSV のエスケープ・シフトの時刻・名簿の取り込みの変換は js/model.js にある */
 
 /* ============================== 状態管理・共有保存(Firebase Realtime Databaseでリアルタイム共有) ============================== */
 let state = null;
@@ -213,11 +135,6 @@ let firstLoadDone = false;
 const BACKUP_KEEP_DAYS = 30;
 const backupRef = key => ref(db, `stores/${STORE_ID}/ats/backups${key ? "/"+key : ""}`);
 const backupIndexRef = key => ref(db, `stores/${STORE_ID}/ats/backupIndex${key ? "/"+key : ""}`);
-function jstParts(d = new Date()){
-  const j = new Date(d.getTime() + 9*3600*1000);
-  const p = n => String(n).padStart(2,"0");
-  return { date: `${j.getUTCFullYear()}-${p(j.getUTCMonth()+1)}-${p(j.getUTCDate())}`, time: `${p(j.getUTCHours())}${p(j.getUTCMinutes())}${p(j.getUTCSeconds())}` };
-}
 function backupPayload(reason){
   return {
     ts: new Date().toISOString(), by: currentPersonName || "", reason,
@@ -351,16 +268,6 @@ function migrateStaffObj(st){
   }
   return st;
 }
-/* 評価時期ごとの対象期間の最終日(年度yの「4月」=y年2〜4月分 → y-04-30 など) */
-function periodEndDate(fy, period){
-  const y = Number(fy);
-  return {"4月":`${y}-04-30`, "7月":`${y}-07-31`, "10月":`${y}-10-31`, "1月":`${y+1}-01-31`}[period] || null;
-}
-/* 入社日が、その評価の対象期間の最終日より後 = その期間はまだ働いていない */
-function isBeforeHire(hireDate, fy, period){
-  const end = periodEndDate(fy, period);
-  return !!(hireDate && end && hireDate > end);
-}
 /* 新しい店舗を初めて開いたときの初期データ。システム管理者(木内)1人だけで始め、その後その店の社員・本社社員を追加してもらう。
    (以前は千葉NT店のスタッフ一覧をHTMLに持っていたが、公開されるファイルに個人情報を置かないため削除した) */
 function defaultCoreState(){
@@ -381,60 +288,7 @@ let lastServerHistory = null; // history配列の基準点
    その最新データに重ねてから書き込む。
    理由:「編集中は他人の更新を取り込まない」ガードのせいで、長時間編集している間に
    他の人が保存した内容を、自分の保存時にまるごと上書きして消してしまう事故があったため。 */
-/* ---- 端末間の変更を「項目単位」で合成する(3-wayマージ) ----
-   base=最後にサーバーと一致していた状態 / local=この端末の今の状態 / latest=サーバーの最新。
-   この端末で変えた項目だけ自分の値を使い、それ以外は最新を採用する。同じ人の別々の項目
-   (例:Aさんが点数、Bさんが評価担当)を同時に変えても、どちらも残る。
-   id付きの配列(一言メモなど)はid単位で、追加・削除を両方の端末分反映する。 */
-function canon(v){
-  if(Array.isArray(v)) return "[" + v.map(canon).join(",") + "]";
-  if(v && typeof v === "object") return "{" + Object.keys(v).filter(k=>v[k]!==undefined).sort().map(k=>JSON.stringify(k)+":"+canon(v[k])).join(",") + "}";
-  return JSON.stringify(v ?? null);
-}
-function sameVal(a, b){ return canon(a) === canon(b); }
-const isPlainObj = v => v && typeof v === "object" && !Array.isArray(v);
-const isIdArray = v => Array.isArray(v) && v.every(x=> isPlainObj(x) && x.id !== undefined);
-function merge3(base, local, latest){
-  if(sameVal(local, base)) return latest;
-  if(sameVal(latest, base) || sameVal(local, latest)) return local;
-  if(isPlainObj(local) && isPlainObj(latest)){
-    const b = isPlainObj(base) ? base : {};
-    const out = {};
-    new Set([...Object.keys(local), ...Object.keys(latest), ...Object.keys(b)]).forEach(k=>{
-      const v = merge3(b[k], local[k], latest[k]);
-      if(v !== undefined) out[k] = v;
-    });
-    return out;
-  }
-  if(isIdArray(local) && isIdArray(latest)){
-    const bMap = new Map((isIdArray(base) ? base : []).map(x=>[x.id, x]));
-    const lMap = new Map(local.map(x=>[x.id, x]));
-    const rMap = new Map(latest.map(x=>[x.id, x]));
-    const out = [];
-    latest.forEach(r=>{
-      const bi = bMap.get(r.id), li = lMap.get(r.id);
-      if(!li){ if(bi && sameVal(bi, r)) return; out.push(r); return; } // この端末で消した(相手が未変更なら消す)
-      out.push(merge3(bi, li, r));
-    });
-    local.forEach(l=>{ if(!rMap.has(l.id) && !bMap.has(l.id)) out.push(l); }); // この端末で追加した分
-    return out;
-  }
-  return local; // 同じ項目を両方が変えた場合は、今保存しようとしている側を優先
-}
-/* 変更履歴は「追加」と「削除」だけのログなので、id単位の3-wayマージで正しく合成できる。
-   自分が追加した分は足す、自分が削除した分は(他人がまだ持っていても)消す、
-   それ以外(他人が追加/削除した分)は最新データをそのまま尊重する。 */
-function mergeHistoryForSave(latest, local, base){
-  const baseIds = new Set((base||[]).map(h=>h.id));
-  const localIds = new Set((local||[]).map(h=>h.id));
-  const addedLocally = (local||[]).filter(h=>!baseIds.has(h.id));
-  const deletedLocally = new Set((base||[]).filter(h=>!localIds.has(h.id)).map(h=>h.id));
-  const merged = (latest||[]).filter(h=>!deletedLocally.has(h.id));
-  const mergedIds = new Set(merged.map(h=>h.id));
-  addedLocally.forEach(h=>{ if(!mergedIds.has(h.id)){ merged.push(h); mergedIds.add(h.id); } });
-  merged.sort((a,b)=> (b.ts||"").localeCompare(a.ts||"")); // 新しい順
-  return merged;
-}
+
 /* 保存は1つずつ順番に行う。連続操作で保存が並行すると、古い取得結果で新しい変更を上書きしうるため。 */
 let saveChain = Promise.resolve();
 /* 戻り値:保存できたら true、できなかったら false(呼び出し側は、false なら画面を進めない) */
@@ -1405,20 +1259,6 @@ function renderPeriodButtons(selected, onSelect, marks){
   row.appendChild(group);
   return row;
 }
-/* 今日時点で「行っている最中、または直近に行った評価」と、それが属する年度を判定する。
-   (例:2026年9月なら → 2026年度・8月評価。2027年3月なら → 2026年度・2月評価) */
-function computeCurrentPeriodDefault(){
-  const now = new Date();
-  const month = now.getMonth() + 1; // 1-12
-  const calYear = now.getFullYear();
-  let period, fiscalYear;
-  // 評価は5・8・11・2月に行うので、「今やっている、または直近に行った評価」を既定にする
-  if(month>=5 && month<=7){ period="4月"; fiscalYear=calYear; }          // 5月評価(2〜4月分)
-  else if(month>=8 && month<=10){ period="7月"; fiscalYear=calYear; }    // 8月評価(5〜7月分)
-  else if(month>=11 || month===1){ period="10月"; fiscalYear = month===1 ? calYear-1 : calYear; } // 11月評価(8〜10月分)
-  else { period="1月"; fiscalYear=calYear-1; }                           // 2〜4月:2月評価(11〜1月分)
-  return { period, fiscalYear: String(fiscalYear) };
-}
 let defaultsApplied = false;
 /* 指定した年度・時期について、対象となる全スタッフ(在籍中の被評価者)が確定済み(または評価対象外)かどうか。
    「ATS評価-全体」下部の「未確定◯名」表示と同じ母集団(在籍中のみ)で判定する。
@@ -1660,11 +1500,6 @@ function renderView(){
 const sortState = { col:"code", dir:"asc" };
 let dashboardShowInactive = false;
 /* ---------- CSVエクスポート共通ヘルパー ---------- */
-function csvEscape(v){
-  const s = String(v ?? "");
-  if(/[",\n]/.test(s)) return `"${s.replace(/"/g,'""')}"`;
-  return s;
-}
 function downloadCSV(filename, rows){
   const csv = rows.map(row => row.map(csvEscape).join(",")).join("\r\n");
   const blob = new Blob(["\uFEFF" + csv], {type:"text/csv;charset=utf-8;"}); // BOM付きでExcelの文字化けを防ぐ
@@ -1678,12 +1513,6 @@ function downloadCSV(filename, rows){
   setTimeout(()=> URL.revokeObjectURL(url), 1000);
 }
 
-function affiliationMatches(aff, filter){
-  if(filter==="all") return true;
-  if(filter==="hall") return aff==="ホール" || aff==="両方";
-  if(filter==="kitchen") return aff==="キッチン" || aff==="両方";
-  return true;
-}
 function renderDashboard(){
   // 選択中の年度のデータを持たないスタッフがいた場合の保険(通常は発生しない想定だが、
   // 万一データが欠けていた場合にクラッシュせず自動補完する)
@@ -2038,7 +1867,6 @@ function refreshEditBaselines(){
     if(sp) editSnapshots[k] = sp;
   });
 }
-function clonePeriod(p){ return JSON.parse(JSON.stringify(p)); }
 
 function renderEntry(){
   const wrap = document.createElement("div");
@@ -2410,25 +2238,6 @@ function buildScoreChipTable(scores, {locked=false, onChange=()=>{}, cats=CATEGO
   });
   return list;
 }
-function categoryPct(scores, cat){
-  const vals = cat.items.map(it => (scores[it.name] ?? 0) / it.max);
-  return Math.round((vals.reduce((a,b)=>a+b,0) / vals.length) * 100);
-}
-const OPERATION_ITEMS = CATEGORIES.slice(0,3).flatMap(c=>c.items.map(it=>({...it, categoryId:c.id}))); // ①キッチン②ホール③特殊技能=15項目
-/* ホール項目はホール+両方の人だけ、キッチン項目はキッチン+両方の人だけで平均を取る。
-   ③特殊技能はホール/キッチン専属どちらにも該当し得る項目のため絞り込まない。 */
-function affiliationMatchesItem(staffAffiliation, categoryId){
-  if(categoryId === "hall") return staffAffiliation === "ホール" || staffAffiliation === "両方";
-  if(categoryId === "kitchen") return staffAffiliation === "キッチン" || staffAffiliation === "両方";
-  return true;
-}
-/* 所属に加えて、項目側の「社員専用」等の指定(employTypeOnly)も考慮する。
-   肉カット・シフト作成のように、原則社員の仕事であってアルバイト・パートには
-   そもそも割り当てられない項目を、達成率や★保持者数の計算から正しく除外するため。 */
-function itemAppliesToStaff(item, staffObj){
-  if(item.employTypeOnly && !item.employTypeOnly.includes(staffObj.employType)) return false;
-  return affiliationMatchesItem(staffObj.affiliation, item.categoryId);
-}
 function storeItemAvgPct(year, period, item){
   const relevantStaff = state.staff.filter(s=>
     s.isEvaluatee && s.status==="active" && s.yearData[year] && itemAppliesToStaff(item, s)
@@ -2445,13 +2254,6 @@ function storeAverageTotal(year, period){
 }
 
 /* ============================== データ分析(勤続 × 達成率の散布図) ============================== */
-/* その人の所属に関係する項目(①②③のオペレーション15項目)だけで達成率%を出す */
-function personalAchievementPct(staffObj, scores){
-  const relevant = OPERATION_ITEMS.filter(it => itemAppliesToStaff(it, staffObj));
-  if(relevant.length===0) return 0;
-  const sum = relevant.reduce((acc,it)=> acc + (scores[it.name] ?? 0)/it.max, 0);
-  return Math.round((sum/relevant.length)*1000)/10; // 小数第1位まで
-}
 /* 勤続(横軸) × 達成率(縦軸)の散布図。バケツ分け・伸び率の判定は行わず、点をそのままプロットする。 */
 function buildScatterSVG(points){
   const width=760, height=440, pad={top:16, right:80, bottom:54, left:60};
@@ -3201,8 +3003,6 @@ function renderNinebox(){
    セルの塗りつぶし色で「誰が・いつ・何(ホール/キッチン/休憩等)をしているか」を
    表現しているため、色を凡例(シート内のC列ラベル+B列の色)と照合して読み取る。
    凡例はシートから毎回動的に読み取るので、色の意味が変わっても追従できる。 */
-/* 今日の日付(日本時間)。以前は toISOString() の世界標準時の日付で、日本時間の0:00〜8:59 は前の日になっていた */
-function todayISO(){ return jstParts().date; }
 let shiftSelectedDate = todayISO();
 let shiftUploadStatus = null;
 let shiftDataCache = {}; // {date: パース済みデータ|null(未取込確認済み)}
@@ -3238,9 +3038,6 @@ function ensureShiftDateListLoaded(){
     }).catch(()=>{ shiftDateListCache = []; shiftDateListFetching = false; });
 }
 let shiftFetchInFlight = {};
-/* 日付欄を消すと空文字になる。空のままパスに入れると shifts/ 全体を読み書きしてしまうため、
-   Firebaseに触る前に必ずこの形式チェックを通す */
-function isValidShiftDate(d){ return typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d); }
 /* シフトデータを(未取得なら)Firebaseから取り込んでキャッシュする共通処理。
    シフトデータタブ・データ分析タブの両方から使う。 */
 function ensureShiftDataLoaded(date){
@@ -3253,18 +3050,6 @@ function ensureShiftDataLoaded(date){
       render();
     }).catch(()=>{ delete shiftFetchInFlight[date]; });
   }
-}
-/* "HH:MM" または "HH:MM(翌)" を、その日の0:00からの分数に変換する(翌日分は+1440) */
-function timeStrToMinutes(t){
-  const m = /^(\d{2}):(\d{2})(\(翌\))?$/.exec(t||"");
-  if(!m) return null;
-  let mins = parseInt(m[1],10)*60 + parseInt(m[2],10);
-  if(m[3]) mins += 24*60;
-  return mins;
-}
-function hourLabel(h){
-  const displayHour = h % 24;
-  return `${displayHour}時台` + (h>=24 ? "(翌)" : "");
 }
 
 function parseShiftWorkbook(workbook){
@@ -3636,47 +3421,6 @@ function canImportStoreStaff(){
 }
 const STORE_IMPORT_HEADERS = ["社員名","社員CD","雇用区分","所属","入社日"];
 let storeImportRunning = false;
-/* 見出しの名前から列を決める(列の並びが変わっても読めるように)。ふりがなが付いていても先頭で判定する */
-function importHeaderKey(text){
-  const t = String(text ?? "").replace(/\s/g, "");
-  if(/^(社員名|氏名|名前)/.test(t)) return "name";
-  if(/^(社員CD|社員コード|社員番号)/i.test(t)) return "code";
-  if(/^雇用区分/.test(t)) return "employType";
-  if(/^所属/.test(t)) return "affiliation";
-  if(/^入社日/.test(t)) return "hireDate";
-  return null;
-}
-const toHalfDigits = s=> String(s).replace(/[０-９]/g, c=> String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
-function importEmployType(v){
-  const t = String(v ?? "").replace(/\s/g, "");
-  return ["社員","パート","アルバイト"].find(x=> t === x || t.startsWith(x)) || null;
-}
-function importAffiliation(v){
-  const t = toHalfDigits(String(v ?? "").replace(/\s/g, ""));
-  if(t === "ホール" || t === "キッチン") return t;
-  if(/^(両方|2刀流|二刀流)/.test(t)) return "両方";
-  return null;
-}
-/* 入社日。Excel の日付(1900年1月1日からの日数)、日付の値、「2023/4/1」などの文字を YYYY-MM-DD にする。空欄は null */
-function importDate(v){
-  if(v === "" || v === null || v === undefined) return {ok:true, value:null};
-  let y, m, d;
-  if(typeof v === "number"){
-    const dt = new Date(Math.round((v - 25569) * 86400000)); // 25569 = 1970-01-01 の Excel の日数
-    y = dt.getUTCFullYear(); m = dt.getUTCMonth() + 1; d = dt.getUTCDate();
-  } else if(v instanceof Date){
-    y = v.getFullYear(); m = v.getMonth() + 1; d = v.getDate();
-  } else {
-    const t = toHalfDigits(String(v).trim());
-    if(t === "") return {ok:true, value:null};
-    const mm = t.match(/^(\d{4})\s*[\/\-.年]\s*(\d{1,2})\s*[\/\-.月]\s*(\d{1,2})\s*日?$/);
-    if(!mm) return {ok:false};
-    y = Number(mm[1]); m = Number(mm[2]); d = Number(mm[3]);
-  }
-  const check = new Date(Date.UTC(y, m - 1, d));
-  if(!(y >= 1950 && y <= 2100) || check.getUTCMonth() !== m - 1 || check.getUTCDate() !== d) return {ok:false};
-  return {ok:true, value:`${y}-${String(m).padStart(2,"0")}-${String(d).padStart(2,"0")}`};
-}
 /* Excel を読んで、登録する人の一覧と、読めなかった行の説明を返す。1つでも読めない行があれば登録させない(一部だけ登録されると、残りを足すときに間違えやすいため) */
 function parseStoreStaffWorkbook(workbook){
   const errors = [];
