@@ -42,77 +42,13 @@ import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.
 import { getDatabase, ref, set, get, onValue, runTransaction, update, connectDatabaseEmulator, goOffline, goOnline } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut, createUserWithEmailAndPassword, updatePassword, reauthenticateWithCredential, EmailAuthProvider, connectAuthEmulator } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 /* 計算の部分(画面にもデータベースにも触らないもの)。中身は js/model.js。?v= は model.js を変えるたびに新しくする */
-import { CATEGORIES, ALL_ITEMS, PERIODS, PERIOD_INFO, periodName, periodFull, starAt, scoreClass, starCount, totalScore, formatTotal, emptyScores, emptyPeriods, computeTenureText, computeTenureMonths, INITIAL_YEAR, jstParts, periodEndDate, isBeforeHire, canon, sameVal, isPlainObj, isIdArray, merge3, mergeHistoryForSave, computeCurrentPeriodDefault, csvEscape, affiliationMatches, clonePeriod, categoryPct, OPERATION_ITEMS, affiliationMatchesItem, itemAppliesToStaff, personalAchievementPct, todayISO, isValidShiftDate, timeStrToMinutes, hourLabel, importHeaderKey, toHalfDigits, importEmployType, importAffiliation, importDate } from "./js/model.js?v=20261202";
+import { CATEGORIES, ALL_ITEMS, PERIODS, PERIOD_INFO, periodName, periodFull, starAt, scoreClass, starCount, totalScore, formatTotal, emptyScores, emptyPeriods, computeTenureText, computeTenureMonths, INITIAL_YEAR, jstParts, periodEndDate, isBeforeHire, canon, sameVal, isPlainObj, isIdArray, merge3, mergeHistoryForSave, computeCurrentPeriodDefault, csvEscape, affiliationMatches, clonePeriod, categoryPct, OPERATION_ITEMS, affiliationMatchesItem, itemAppliesToStaff, personalAchievementPct, todayISO, isValidShiftDate, timeStrToMinutes, hourLabel, importHeaderKey, toHalfDigits, importEmployType, importAffiliation, importDate, profileOf, notesToMap, notesToArray, toRecord, fromRecord, staffOrder, entriesOf, staffArrayFromMap, migrateStaffObj, defaultCoreState, normalizeLegacyStaff } from "./js/model.js?v=20261202b";
+/* Firebase の初期化・店舗の設定(js/firebase.js)、データの置き場所と画面に触らない読み書き(js/store.js)、ログインと読める範囲(js/access.js)。?v= は各ファイルを変えるたびに新しくする */
+import { firebaseConfig, USE_EMULATOR, fbApp, db, DEFAULT_STORE_ID, STORE_ID, STORE_INFO, STORE_NAME, STORE_SHORT, auth, LOGIN_DOMAIN, codeToEmail } from "./js/firebase.js?v=20261202";
+import { stateRef, historyRef, staffRootRef, staffRef, metaRef, codeIndexRef, BACKUP_KEEP_DAYS, backupRef, backupIndexRef, fetchServerCore, HISTORY_KEEP_DAYS, historyArchiveRef, archiveOldHistory, pruneBackups, deletedStaffRef, membersRef, seenRef } from "./js/store.js?v=20261202";
+import { getLoginCode, memberRoleOf, determineAccess } from "./js/access.js?v=20261202";
 
-/* ==============================================================
-   会社用(赤門)本番接続。akamo-staff-management プロジェクトに接続。
-   凱旋門店舗のホール運営システムとは別データ(ATS評価専用パス)を使う。
-   ============================================================== */
-const firebaseConfig = {
-  apiKey: "AIzaSyDzUmUoZsTpV8PlTU-qRyDiByOImpOc_Kk",
-  authDomain: "akamo-staff-management.firebaseapp.com",
-  databaseURL: "https://akamo-staff-management-default-rtdb.asia-southeast1.firebasedatabase.app",
-  projectId: "akamo-staff-management",
-  storageBucket: "akamo-staff-management.firebasestorage.app",
-  messagingSenderId: "249759074777",
-  appId: "1:249759074777:web:4b9b5332d22dae182bf1c8"
-};
-/* 開発用:手元(localhost)で ?emulator=1 を付けて開いたときだけ、Firebaseエミュレーター(本番とは無関係の架空のプロジェクト)に接続する。
-   公開中のページ(github.io)では、この切り替えは働かない */
-const USE_EMULATOR = ["localhost","127.0.0.1"].includes(location.hostname) && new URLSearchParams(location.search).get("emulator") === "1";
-const fbApp = initializeApp(USE_EMULATOR
-  ? { apiKey:"fake-key", authDomain:"demo-ats.firebaseapp.com", databaseURL:"https://demo-ats-default-rtdb.firebaseio.com", projectId:"demo-ats" }
-  : firebaseConfig);
-const db = getDatabase(fbApp);
-if(USE_EMULATOR) connectDatabaseEmulator(db, "127.0.0.1", 9000);
-/* ==============================================================
-   店舗展開用の設定値。新しい店舗にこのファイルをコピーする時は、
-   DEFAULT_STORE_ID をその店舗のIDに変更するだけでよい(他の行は触らない)。
-   ここを変え忘れると、他店舗のデータと同じ場所に保存されてしまい、
-   データが混ざる重大な事故につながるので、必ず店舗ごとに固有の値にすること。
-   (?store=xxx というURLパラメータでも上書きできる。今は村上店を ?store=murakami で開いている)
-   ============================================================== */
-const DEFAULT_STORE_ID = "gaisenmon"; // ← 千葉NT店。他店舗にコピーする時はここだけ変更する
-const STORE_ID = new URLSearchParams(window.location.search).get("store") || DEFAULT_STORE_ID;
-/* 画面に出す店舗名。店舗を増やすときはここに1行足す(載っていない店舗はIDをそのまま表示) */
-const STORE_INFO = {
-  gaisenmon: { name:"凱旋門千葉NT店", short:"千葉NT店" },
-  murakami:  { name:"凱旋門村上店",   short:"村上店" },
-  takeishi:  { name:"凱旋門武石店",   short:"武石店" },
-  midori:    { name:"凱旋門八千代緑が丘店", short:"緑が丘店" },
-};
-const STORE_NAME  = STORE_INFO[STORE_ID]?.name  || STORE_ID;
-const STORE_SHORT = STORE_INFO[STORE_ID]?.short || "店舗";
 document.getElementById("login-store").textContent = `${STORE_NAME}:続けるにはログインが必要です`; // 同じページで複数の店舗を開くので、どの店舗かをログイン前に見せる
-const stateRef = ref(db, `stores/${STORE_ID}/ats/state`); // 旧:全員分を1か所に置いていた場所。段階3の移行元で、移行後は管理者だけが読める控えになる
-const historyRef = ref(db, `stores/${STORE_ID}/ats/history`); // 変更履歴。段階3から {履歴id: 1件} の形(以前は配列で、追加のたびに全体を書き直していた)
-
-/* ---- スタッフ1人ずつの保存先(段階3) ----
-   stores/{店舗}/ats/staff/{スタッフid} = { profile:{氏名・社員CD・権限など}, yearData:{評価・自己評価}, growthNotes:{メモid: メモ} }
-   全員分を1か所に置くと、Firebaseのルールで「本人の分だけ読める」「プロフィールは管理者だけ書ける」を作れないため分けた。
-   画面側は今までどおり state.staff(全員分の配列。一般スタッフの端末では本人1人分だけ)を使い、保存先との変換はここで行う。 */
-const staffRootRef = ref(db, `stores/${STORE_ID}/ats/staff`);
-const staffRef = (id, part)=> ref(db, `stores/${STORE_ID}/ats/staff/${id}${part ? "/"+part : ""}`);
-const metaRef = ref(db, `stores/${STORE_ID}/ats/meta`); // {years:[年度], updatedAt}
-const codeIndexRef = code => ref(db, `stores/${STORE_ID}/ats/codeIndex${code !== undefined ? "/"+code : ""}`); // 社員CD→スタッフid(一般スタッフが自分のレコードを探すため)
-function profileOf(st){ const p = {...st}; delete p.yearData; delete p.growthNotes; return p; }
-function notesToMap(arr){ const m = {}; (arr||[]).forEach(n=>{ if(n && n.id) m[n.id] = n; }); return m; }
-function notesToArray(map){ return Object.values(map||{}).filter(Boolean).sort((a,b)=> (a.ts||"").localeCompare(b.ts||"")); }
-function toRecord(st){ return { profile: profileOf(st), yearData: st.yearData || {}, growthNotes: notesToMap(st.growthNotes) }; }
-function fromRecord(id, rec){ return { ...(rec?.profile||{}), id: rec?.profile?.id ?? id, yearData: rec?.yearData || {}, growthNotes: notesToArray(rec?.growthNotes) }; }
-function staffOrder(a, b){ return (a.order ?? 1e9) - (b.order ?? 1e9) || String(a.id).localeCompare(String(b.id)); }
-/* Realtime Database は、キーが連番の数字(スタッフid "1"〜"58" など)だと配列で返してくるので、どちらでも {キー: 値} として扱う */
-function entriesOf(val){
-  if(Array.isArray(val)) return val.map((v,i)=>[String(i), v]).filter(([,v])=> v !== null && v !== undefined);
-  return Object.entries(val || {});
-}
-/* 受け取ったデータはコピーしてから使う。画面は state.staff を直接書き換えるので、共有したままだと
-   手元のキャッシュ(サーバーの値)まで書き換わり、未保存の入力が「保存済み」に見えてしまう */
-function staffArrayFromMap(val){ return entriesOf(val).map(([id, rec])=> fromRecord(id, JSON.parse(JSON.stringify(rec)))).sort(staffOrder); }
-const auth = getAuth(fbApp);
-if(USE_EMULATOR) connectAuthEmulator(auth, "http://127.0.0.1:9099", {disableWarnings:true});
-const LOGIN_DOMAIN = "gaisenmon.local";
-function codeToEmail(code){ return `${code.trim()}@${LOGIN_DOMAIN}`; }
 
 /* ============================== 評価項目マスタ ============================== */
 /* 評価項目(CATEGORIES)・評価時期・点数・勤続・日付・3-wayマージ・集計・CSV のエスケープ・シフトの時刻・名簿の取り込みの変換は js/model.js にある */
@@ -132,21 +68,11 @@ let firstLoadDone = false;
    ・スタッフ削除・年度移行・一括確定・復元の直前にも作る
    ・30日より古いものは自動で消す
    一覧は backupIndex だけを読む(本体を毎回読み込むと重くなるため)。 */
-const BACKUP_KEEP_DAYS = 30;
-const backupRef = key => ref(db, `stores/${STORE_ID}/ats/backups${key ? "/"+key : ""}`);
-const backupIndexRef = key => ref(db, `stores/${STORE_ID}/ats/backupIndex${key ? "/"+key : ""}`);
 function backupPayload(reason){
   return {
     ts: new Date().toISOString(), by: currentPersonName || "", reason,
     staffCount: (lastServerCore?.staff || state.staff).length,
   };
-}
-/* サーバー上の最新の全員分({staff:[...], years})。バックアップ用(管理者だけが読める) */
-async function fetchServerCore(){
-  const [sSnap, mSnap] = await Promise.all([get(staffRootRef), get(metaRef)]);
-  const staff = staffArrayFromMap(sSnap.val());
-  if(!staff.length) return null;
-  return { staff, years: mSnap.val()?.years || [] };
 }
 /* サーバー上の最新(=全員で共有されている状態)を控える。未保存の手元の変更は含めない */
 /* 戻り値:控えられた(または控えるデータが無い)なら true、失敗したら false */
@@ -188,95 +114,18 @@ async function ensureDailyBackup(){
     await archiveOldHistory();
   }catch(e){ console.error("毎日のバックアップに失敗", e); }
 }
-/* 変更履歴は直近1年分だけ ats/history に置き、それより前は ats/historyArchive/{年} に移す。
-   普段は保管分を読み込まないので、年数がたっても重くならない。消すわけではない。 */
-const HISTORY_KEEP_DAYS = 365;
-const historyArchiveRef = year => ref(db, `stores/${STORE_ID}/ats/historyArchive${year ? "/"+year : ""}`);
-async function archiveOldHistory(){
-  try{
-    const limit = new Date(Date.now() - HISTORY_KEEP_DAYS*24*3600*1000).toISOString();
-    const snap = await get(historyRef);
-    const cur = entriesOf(snap.val()).map(([,h])=>h);
-    const old = cur.filter(h=> h && h.id && h.ts && h.ts < limit);
-    if(old.length===0) return;
-    // 1) 年ごとの保管場所に足す(同じidは重ねない)
-    const byYear = {};
-    old.forEach(h=>{ const y = h.ts.slice(0,4); (byYear[y] ||= []).push(h); });
-    for(const [y, list] of Object.entries(byYear)){
-      await runTransaction(historyArchiveRef(y), (arc)=>{
-        const base = Array.isArray(arc) ? arc : [];
-        const ids = new Set(base.map(x=>x.id));
-        return [...base, ...list.filter(x=>!ids.has(x.id))].sort((a,b)=> (b.ts||"").localeCompare(a.ts||""));
-      }, {applyLocally:false});
-    }
-    // 2) 保管できたものを本体から外す(履歴は1件ずつの形なので、該当分だけ消す)
-    const removal = {};
-    old.forEach(h=>{ removal[h.id] = null; });
-    await update(historyRef, removal);
-  }catch(e){ console.error("変更履歴の保管に失敗", e); }
-}
-async function pruneBackups(){
-  const snap = await get(backupIndexRef());
-  const idx = snap.val() || {};
-  const limit = Date.now() - BACKUP_KEEP_DAYS*24*3600*1000;
-  for(const [k, v] of Object.entries(idx)){
-    if(v?.ts && new Date(v.ts).getTime() < limit){
-      await set(backupRef(k), null);
-      await set(backupIndexRef(k), null);
-    }
-  }
-}
 
 /* 削除したスタッフの記録(stores/.../ats/deletedStaff)。本体とは別の場所に置くので、
    古い版のアプリを開いたままの端末が保存しても消えない。ここに載っている人は、
    本体のデータに残っていても(=古い端末が書き戻しても)表示・保存の対象から外す。 */
 let deletedStaffIds = new Set();
 let reloadStateFromServer = async ()=>{};
-const deletedStaffRef = ()=> ref(db, `stores/${STORE_ID}/ats/deletedStaff`);
 function migrateCoreState(s){
   if(!Array.isArray(s.staff)) s.staff = [];
   s.staff = s.staff.filter(st=> st && !deletedStaffIds.has(String(st.id)));
   if(!s.years || s.years.length===0) s.years = [INITIAL_YEAR];
   s.staff.forEach(migrateStaffObj);
   return s;
-}
-/* スタッフ1人分の補完・自動計算(読み込み時と、保存時にサーバーの最新値へ合成する前に使う) */
-function migrateStaffObj(st){
-  if(st.code !== undefined && st.code !== null && typeof st.code !== "string") st.code = String(st.code); // ルールで社員CDを文字列として照合するため
-  if(!st.status){ st.status = st.active===false ? "resigned" : "active"; }
-  if(st.isEvaluator === undefined){ st.isEvaluator = false; } // 以前は氏名の一覧から初期値を決めていたが、個人情報をHTMLに置かないため廃止(既存データは設定済み)
-  st.isEvaluatee = st.employType !== "社員" && !st.isSystemAdmin; // 被評価者かどうか。社員(別の評価指標のため)とシステム管理者は常に対象外(評価データはその時点の値のまま残る)
-  if(st.isAdmin === undefined){ st.isAdmin = (st.employType === "社員") || st.name === "木内 健太"; } // 管理者かどうか。既存の社員+木内さんは自動でtrue
-  if(st.hasLogin === undefined){ st.hasLogin = false; }
-  if(!Array.isArray(st.growthNotes)) st.growthNotes = [];
-  if(st.assignedEvaluatorId === undefined) st.assignedEvaluatorId = ""; // 評価担当(評価者のstaff id)
-  if(st.yearData){
-    Object.entries(st.yearData).forEach(([fy, yd])=>{
-      Object.entries(yd).forEach(([period, pd])=>{
-        if(pd.exempt === undefined) pd.exempt = false;
-        // 入社より前の期間は自動で評価対象外にする(入社日を後から変えた場合は自動で解除)
-        const beforeHire = isBeforeHire(st.hireDate, fy, period);
-        if(beforeHire && !pd.exempt){ pd.exempt = true; pd.exemptAuto = true; }
-        else if(!beforeHire && pd.exemptAuto){ pd.exempt = false; delete pd.exemptAuto; }
-        if(!pd.scores) pd.scores = emptyScores(); // 中身が空の欄はFirebaseに残らないので、読み込み時に補う(無いと点数の計算で止まる)
-        if(!pd.selfScores) pd.selfScores = emptyScores();
-        if(pd.selfGoal === undefined) pd.selfGoal = "";
-        if(pd.selfSubmitted === undefined) pd.selfSubmitted = false;
-        if(pd.evaluatorGoal === undefined) pd.evaluatorGoal = "";
-      });
-    });
-  }
-  return st;
-}
-/* 新しい店舗を初めて開いたときの初期データ。システム管理者(木内)1人だけで始め、その後その店の社員・本社社員を追加してもらう。
-   (以前は千葉NT店のスタッフ一覧をHTMLに持っていたが、公開されるファイルに個人情報を置かないため削除した) */
-function defaultCoreState(){
-  const { fiscalYear } = computeCurrentPeriodDefault();
-  return { staff: [{
-    id: "sys-210107", code: "210107", name: "木内 健太", employType: "アルバイト", affiliation: "両方", hireDate: null,
-    status: "active", isEvaluator: false, isEvaluatee: false, isAdmin: true, isSystemAdmin: true,
-    hasLogin: true, growthNotes: [], assignedEvaluatorId: "", yearData: { [fiscalYear]: emptyPeriods() },
-  }], years: [fiscalYear], updatedAt: null };
 }
 
 /* 直近にサーバーから受け取った状態(=自分がまだ書き込んでいない基準点)。
@@ -442,10 +291,6 @@ function setSyncStatus(ok){
 
 /* ---- ログインコードから「今ログインしているのが誰か」を自動判定する ---- */
 let currentPersonName = null;
-function getLoginCode(){
-  const email = auth.currentUser?.email || "";
-  return email.split("@")[0];
-}
 function resolveCurrentPersonName(){
   if(!state) return null;
   const code = String(getLoginCode());
@@ -497,13 +342,11 @@ function isCurrentUserAdmin(){
    ログインIDが「社員CD@gaisenmon.local」なので、ルール側はログイン中のメールから社員CDを取り出して照合する。
    表の中身はスタッフ一覧(ログイン設定済み・在籍/休職の人)から作り、管理者の端末が開いている間に自動で書き込む。
    書き込めるのは、ルール上この店舗の管理者かシステム管理者(systemAdmins)だけ。 */
-const membersRef = ref(db, `members/${STORE_ID}`);
 let membersCache = null;      // サーバー上の今の表(未取得ならnull)
 let codeIndexCache = null;    // 社員CD→スタッフidの索引(段階3。一般スタッフが自分のレコードを探すのに使う)
 let membersListening = false;
 let membersSyncTimer = null;
 let membersSyncStopped = false; // ルールで書き込みを拒否されたら、この画面を開いている間は同期をやめる(拒否→元に戻る→再送 の繰り返しを防ぐ)
-function memberRoleOf(s){ return s.isAdmin ? "admin" : (s.isEvaluator ? "evaluator" : "staff"); }
 function desiredMembers(){
   const m = {};
   (state?.staff || []).forEach(s=>{
@@ -3994,7 +3837,6 @@ function renderBackupDetail(key, meta){
      selfs/{年度|時期|スタッフid} … (評価者)担当の人の自己評価を見た指紋(出し直すと再びNEW)
    確定前の評価は本人に見せない仕様なので、結果の通知は「確定済み かつ 自己評価提出済み」になってから。
    初めて使う人は、その時点の状態をまとめて「見た」扱いにする(過去の分が全部NEWにならないように)。 */
-const seenRef = (id, sub)=> ref(db, `stores/${STORE_ID}/ats/seen/${id}${sub ? "/"+sub : ""}`);
 let seenMarkedInRender = false;
 let mySeen = null;             // 自分の「見た」記録(null=まだ読み込んでいない。その間は何も光らせない)
 let seenSubscribedId = null;
@@ -4855,23 +4697,6 @@ function renderHistoryArchiveCard(){
 
 /* ============================== 起動(ログイン後にリアルタイム購読を開始) ============================== */
 let appStarted = false;
-/* ---- 段階3:誰として、どの範囲のデータを読むかを決める ----
-   管理者・評価者・システム管理者は全員分、一般スタッフは自分の分だけ(社員CD→スタッフidの索引で探す)。
-   メンバー表に載っていない人は、ルール上どのデータも読めない。 */
-async function determineAccess(){
-  const code = String(getLoginCode());
-  // 読めない(ルールで拒否)なら null 扱い。通信エラーなど拒否以外の失敗は、そのまま投げて「通信エラー」と表示する
-  const read = async r=>{ try{ return (await get(r)).val(); }catch(e){ if(/permission/i.test(e.message||"")) return null; throw e; } };
-  const role = await read(ref(db, `members/${STORE_ID}/${code}`));
-  const sys = (await read(ref(db, `systemAdmins/${code}`))) === true;
-  const canAdmin = sys || role === "admin";
-  if(canAdmin || role === "evaluator") return {mode:"full", canAdmin, sys};
-  if(role === "staff"){
-    const id = await read(codeIndexRef(code));
-    return id ? {mode:"self", staffId: String(id), canAdmin:false, sys:false} : {mode:"notReady"};
-  }
-  return {mode:"denied"};
-}
 function showBlockingMessage(html){
   document.getElementById("main").innerHTML = `<div style="padding:30px;line-height:1.8;max-width:600px;">${html}<br><button id="blocking-logout" class="primary" style="margin-top:14px;">ログアウト</button></div>`;
   document.getElementById("blocking-logout").onclick = ()=> signOut(auth); // 別の人でログインし直せるように(ログアウト後はページが読み込み直される)
@@ -4885,28 +4710,6 @@ function showMaintenance(){
 }
 function showNotReady(){
   showBlockingMessage(`まだ使える状態になっていません(データの移行作業中か、ログインの設定が反映される前です)。<br>しばらくしてから、ページを読み込み直してください。続く場合は店舗の管理者に連絡してください。`);
-}
-/* 旧形式のスタッフ配列(移行元・移行前に作られたバックアップ)を、1人ずつの形で書ける状態にそろえる。
-   ・社員CDの文字列化などの補完(migrateStaffObj)
-   ・メモに書き手の社員CD(authorCode)を補う(以前のメモは名前しか持っていない。同名の人がいる場合は補わない)
-   ・idの無いメモは書けないので、作り直したidを付ける */
-function normalizeLegacyStaff(staffArr, nameSources = []){
-  const all = [...staffArr, ...nameSources];
-  const codesByName = new Map();
-  all.forEach(st=>{ if(st?.name) codesByName.set(st.name, new Set([...(codesByName.get(st.name)||[]), String(st.code ?? "")])); });
-  return staffArr.filter(Boolean).map(st=>{
-    st = migrateStaffObj(JSON.parse(JSON.stringify(st)));
-    st.growthNotes = (st.growthNotes||[]).filter(Boolean).map((n, i)=>{
-      const note = {...n};
-      if(!note.id) note.id = `n-mig-${st.id}-${i}`;
-      if(!note.ts) note.ts = new Date(0).toISOString();
-      if(typeof note.text !== "string") note.text = String(note.text ?? "");
-      const codes = codesByName.get(note.author);
-      if(note.authorCode === undefined && codes && codes.size === 1) note.authorCode = [...codes][0];
-      return note;
-    });
-    return st;
-  });
 }
 /* 旧形式(ats/state に全員分)から、スタッフ1人ずつの形へ移す。移行元は消さない。管理者が1回だけ行う。
    ボタンを押した時点の最新を読み直して移す */

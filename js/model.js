@@ -1,7 +1,9 @@
 /* ATS の計算の部分(リファクタリング回2。2026-12-02 に index.html からそのまま移した)。
    評価項目・評価時期・点数・勤続・日付・3-wayマージ・集計・Excel の取り込みの変換など、
    画面(document)にもデータベース(Firebase)にも触らないものだけを置く。ブラウザなしで tests/model.test.mjs から確かめられる。
-   変えたら index.html の読み込みの ?v= を新しくする(スマホに古い版が残らないように) */
+   回3 で、保存の形(スタッフ1人ずつ)との変換と、読み込み時の補完(migrateStaffObj など)を最後に足した。
+   変えたら、読み込んでいるすべてのファイル(index.html・store.js)の ?v= を新しくする(スマホに古い版が残らないように。
+   読み込むところで ?v= がそろっていないと、別のファイルとして2回読み込まれる) */
 
 export const CATEGORIES = [
   { id:"kitchen",  label:"①キッチン",   items:[
@@ -261,4 +263,80 @@ export function importDate(v){
   const check = new Date(Date.UTC(y, m - 1, d));
   if(!(y >= 1950 && y <= 2100) || check.getUTCMonth() !== m - 1 || check.getUTCDate() !== d) return {ok:false};
   return {ok:true, value:`${y}-${String(m).padStart(2,"0")}-${String(d).padStart(2,"0")}`};
+}
+
+/* ---- 保存の形(スタッフ1人ずつ)との変換と、読み込み時の補完(リファクタリング回3。2026-12-02 に index.html からそのまま移した) ---- */
+export function profileOf(st){ const p = {...st}; delete p.yearData; delete p.growthNotes; return p; }
+export function notesToMap(arr){ const m = {}; (arr||[]).forEach(n=>{ if(n && n.id) m[n.id] = n; }); return m; }
+export function notesToArray(map){ return Object.values(map||{}).filter(Boolean).sort((a,b)=> (a.ts||"").localeCompare(b.ts||"")); }
+export function toRecord(st){ return { profile: profileOf(st), yearData: st.yearData || {}, growthNotes: notesToMap(st.growthNotes) }; }
+export function fromRecord(id, rec){ return { ...(rec?.profile||{}), id: rec?.profile?.id ?? id, yearData: rec?.yearData || {}, growthNotes: notesToArray(rec?.growthNotes) }; }
+export function staffOrder(a, b){ return (a.order ?? 1e9) - (b.order ?? 1e9) || String(a.id).localeCompare(String(b.id)); }
+/* Realtime Database は、キーが連番の数字(スタッフid "1"〜"58" など)だと配列で返してくるので、どちらでも {キー: 値} として扱う */
+export function entriesOf(val){
+  if(Array.isArray(val)) return val.map((v,i)=>[String(i), v]).filter(([,v])=> v !== null && v !== undefined);
+  return Object.entries(val || {});
+}
+/* 受け取ったデータはコピーしてから使う。画面は state.staff を直接書き換えるので、共有したままだと
+   手元のキャッシュ(サーバーの値)まで書き換わり、未保存の入力が「保存済み」に見えてしまう */
+export function staffArrayFromMap(val){ return entriesOf(val).map(([id, rec])=> fromRecord(id, JSON.parse(JSON.stringify(rec)))).sort(staffOrder); }
+/* スタッフ1人分の補完・自動計算(読み込み時と、保存時にサーバーの最新値へ合成する前に使う) */
+export function migrateStaffObj(st){
+  if(st.code !== undefined && st.code !== null && typeof st.code !== "string") st.code = String(st.code); // ルールで社員CDを文字列として照合するため
+  if(!st.status){ st.status = st.active===false ? "resigned" : "active"; }
+  if(st.isEvaluator === undefined){ st.isEvaluator = false; } // 以前は氏名の一覧から初期値を決めていたが、個人情報をHTMLに置かないため廃止(既存データは設定済み)
+  st.isEvaluatee = st.employType !== "社員" && !st.isSystemAdmin; // 被評価者かどうか。社員(別の評価指標のため)とシステム管理者は常に対象外(評価データはその時点の値のまま残る)
+  if(st.isAdmin === undefined){ st.isAdmin = (st.employType === "社員") || st.name === "木内 健太"; } // 管理者かどうか。既存の社員+木内さんは自動でtrue
+  if(st.hasLogin === undefined){ st.hasLogin = false; }
+  if(!Array.isArray(st.growthNotes)) st.growthNotes = [];
+  if(st.assignedEvaluatorId === undefined) st.assignedEvaluatorId = ""; // 評価担当(評価者のstaff id)
+  if(st.yearData){
+    Object.entries(st.yearData).forEach(([fy, yd])=>{
+      Object.entries(yd).forEach(([period, pd])=>{
+        if(pd.exempt === undefined) pd.exempt = false;
+        // 入社より前の期間は自動で評価対象外にする(入社日を後から変えた場合は自動で解除)
+        const beforeHire = isBeforeHire(st.hireDate, fy, period);
+        if(beforeHire && !pd.exempt){ pd.exempt = true; pd.exemptAuto = true; }
+        else if(!beforeHire && pd.exemptAuto){ pd.exempt = false; delete pd.exemptAuto; }
+        if(!pd.scores) pd.scores = emptyScores(); // 中身が空の欄はFirebaseに残らないので、読み込み時に補う(無いと点数の計算で止まる)
+        if(!pd.selfScores) pd.selfScores = emptyScores();
+        if(pd.selfGoal === undefined) pd.selfGoal = "";
+        if(pd.selfSubmitted === undefined) pd.selfSubmitted = false;
+        if(pd.evaluatorGoal === undefined) pd.evaluatorGoal = "";
+      });
+    });
+  }
+  return st;
+}
+/* 新しい店舗を初めて開いたときの初期データ。システム管理者(木内)1人だけで始め、その後その店の社員・本社社員を追加してもらう。
+   (以前は千葉NT店のスタッフ一覧をHTMLに持っていたが、公開されるファイルに個人情報を置かないため削除した) */
+export function defaultCoreState(){
+  const { fiscalYear } = computeCurrentPeriodDefault();
+  return { staff: [{
+    id: "sys-210107", code: "210107", name: "木内 健太", employType: "アルバイト", affiliation: "両方", hireDate: null,
+    status: "active", isEvaluator: false, isEvaluatee: false, isAdmin: true, isSystemAdmin: true,
+    hasLogin: true, growthNotes: [], assignedEvaluatorId: "", yearData: { [fiscalYear]: emptyPeriods() },
+  }], years: [fiscalYear], updatedAt: null };
+}
+/* 旧形式のスタッフ配列(移行元・移行前に作られたバックアップ)を、1人ずつの形で書ける状態にそろえる。
+   ・社員CDの文字列化などの補完(migrateStaffObj)
+   ・メモに書き手の社員CD(authorCode)を補う(以前のメモは名前しか持っていない。同名の人がいる場合は補わない)
+   ・idの無いメモは書けないので、作り直したidを付ける */
+export function normalizeLegacyStaff(staffArr, nameSources = []){
+  const all = [...staffArr, ...nameSources];
+  const codesByName = new Map();
+  all.forEach(st=>{ if(st?.name) codesByName.set(st.name, new Set([...(codesByName.get(st.name)||[]), String(st.code ?? "")])); });
+  return staffArr.filter(Boolean).map(st=>{
+    st = migrateStaffObj(JSON.parse(JSON.stringify(st)));
+    st.growthNotes = (st.growthNotes||[]).filter(Boolean).map((n, i)=>{
+      const note = {...n};
+      if(!note.id) note.id = `n-mig-${st.id}-${i}`;
+      if(!note.ts) note.ts = new Date(0).toISOString();
+      if(typeof note.text !== "string") note.text = String(note.text ?? "");
+      const codes = codesByName.get(note.author);
+      if(note.authorCode === undefined && codes && codes.size === 1) note.authorCode = [...codes][0];
+      return note;
+    });
+    return st;
+  });
 }
