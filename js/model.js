@@ -2,7 +2,7 @@
    評価項目・評価時期・点数・勤続・日付・3-wayマージ・集計・Excel の取り込みの変換など、
    画面(document)にもデータベース(Firebase)にも触らないものだけを置く。ブラウザなしで tests/model.test.mjs から確かめられる。
    回3 で、保存の形(スタッフ1人ずつ)との変換と、読み込み時の補完(migrateStaffObj など)を最後に足した。
-   変えたら、読み込んでいるすべてのファイル(index.html・store.js・access.js)の ?v= を新しくする(スマホに古い版が残らないように。
+   変えたら、読み込んでいるすべてのファイル(main.js・store.js・access.js)の ?v= を新しくする(スマホに古い版が残らないように。
    読み込むところで ?v= がそろっていないと、別のファイルとして2回読み込まれる) */
 
 export const CATEGORIES = [
@@ -167,7 +167,7 @@ export function computeCurrentPeriodDefault(){
   else { period="1月"; fiscalYear=calYear-1; }                           // 2〜4月:2月評価(11〜1月分)
   return { period, fiscalYear: String(fiscalYear) };
 }
-/* CSV の1項目のエスケープ(「,」「"」改行を含むときは " で囲む)。CSV の書き出し(downloadCSV)は index.html */
+/* CSV の1項目のエスケープ(「,」「"」改行を含むときは " で囲む)。CSV の書き出し(downloadCSV)は main.js */
 export function csvEscape(v){
   const s = String(v ?? "");
   if(/[",\n]/.test(s)) return `"${s.replace(/"/g,'""')}"`;

@@ -2,7 +2,7 @@
    別のファイルからは、ほかのファイルのトップレベルの変数を書き換えられない(ES modules の決まり)ため、
    複数のファイルから書き換える値は、ここの appState に入れて appState.state のように読み書きする。
    初めの値と説明は、index.html にあった宣言(let)をそのまま移した。
-   (名前を app にしなかったのは、index.html のログイン画面の処理に、画面の要素を指す const app があるため)
+   (名前を app にしなかったのは、main.js(もとは index.html)のログイン画面の処理に、画面の要素を指す const app があるため)
    変えたら、読み込んでいるすべてのファイルの ?v= を新しくする */
 export const appState = {
   state: null,

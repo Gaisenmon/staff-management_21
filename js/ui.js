@@ -1,8 +1,8 @@
 /* 画面の共通部品(リファクタリング回3の後半。2026-12-02 に index.html からそのまま移した)。
    文字のエスケープ、色の確かめ、トースト、同期の表示、確認の小窓(showModal)、未保存の印(markDirty・clearDirty)。
-   変えたら、読み込んでいるすべてのファイル(index.html・store.js)の ?v= を新しくする */
-import { STORE_NAME } from "./firebase.js?v=20261202b";
-import { appState } from "./app-state.js?v=20261202b";
+   変えたら、読み込んでいるすべてのファイル(main.js・store.js)の ?v= を新しくする */
+import { STORE_NAME } from "./firebase.js?v=20261202c";
+import { appState } from "./app-state.js?v=20261202c";
 
 /* 画面の部品(innerHTML)に文字を差し込むときは必ずこれを通す。名前やシフト表の文字などに < " & が入っていても、
    ただの文字として表示する(通さないと表示が崩れたり、悪意のある文字列が動いたりする)。

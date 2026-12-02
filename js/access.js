@@ -2,12 +2,12 @@
    実際に読み書きできる範囲は Firebase のルール(メンバー表 members と systemAdmins)で決まる。ここはそれに合わせて画面の動きを決める側。
    画面の権限の判定(isCurrentUserAdmin・canEvaluate など)とメンバー表(members・codeIndex)の同期は、回3の後半で移した。共有する値は app-state.js の appState を読む。
    store.js とはお互いに読み込み合っている。ファイルのいちばん外側で相手の関数を呼ばず、関数の中だけで呼ぶ。
-   変えたら、読み込んでいるファイル(index.html・store.js)の ?v= を新しくする(store.js も変わったことになるので、store.js の ?v= も上げる) */
+   変えたら、読み込んでいるファイル(main.js・store.js)の ?v= を新しくする(store.js も変わったことになるので、store.js の ?v= も上げる) */
 import { get, onValue, ref, update } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
-import { db, STORE_ID, auth } from "./firebase.js?v=20261202b";
-import { entriesOf } from "./model.js?v=20261202c";
-import { codeIndexRef, membersRef } from "./store.js?v=20261202c";
-import { appState } from "./app-state.js?v=20261202b";
+import { db, STORE_ID, auth } from "./firebase.js?v=20261202c";
+import { entriesOf } from "./model.js?v=20261202d";
+import { codeIndexRef, membersRef } from "./store.js?v=20261202d";
+import { appState } from "./app-state.js?v=20261202c";
 
 export function getLoginCode(){
   const email = auth.currentUser?.email || "";

@@ -1,18 +1,18 @@
 /* データの置き場所(stores/{店舗}/ats/... のパス)と、データの読み書き・バックアップ・保存の本体(リファクタリング回3。2026-12-02 に index.html からそのまま移した)。
    パスを変えると既存のデータや Firebase のルールと合わなくなるので、変える前に利用者の承認を得る。
    ただし、パスはここだけにあるわけではない。シフト(shifts・shiftDates)、meta/years・meta/defaultPeriod、ats/deletedStaff/{id}、移行の書き込みは
-   index.html で、メンバー表(members)・システム管理者(systemAdmins)は access.js で、パスを直接組み立てている。
+   main.js で、メンバー表(members)・システム管理者(systemAdmins)は access.js で、パスを直接組み立てている。
    保存の本体(saveState・saveStateNow)は回3の後半で移した。共有する値は app-state.js の appState を読み書きする。
-   購読(handleRemoteState)は画面の描き直しと結び付いているので、まだ index.html にある。メンバー表の同期は access.js。
+   購読(handleRemoteState)は画面の描き直しと結び付いているので、main.js にある。メンバー表の同期は access.js。
    access.js とはお互いに読み込み合っている。読み込んだ直後(ファイルのいちばん外側)で相手の関数を呼ぶと、まだ用意できていないことがあるので、呼ぶのは関数の中だけにする。
    保存の形との変換(profileOf・toRecord・fromRecord など)は、データベースに触らないので model.js にある。
-   このファイルを読み込むところは、すべて同じ ?v= を付ける。変えたら、読み込んでいるファイル(index.html・access.js)の ?v= も新しくする(access.js も変わったことになるので、access.js の ?v= も上げる) */
+   このファイルを読み込むところは、すべて同じ ?v= を付ける。変えたら、読み込んでいるファイル(main.js・access.js)の ?v= も新しくする(access.js も変わったことになるので、access.js の ?v= も上げる) */
 import { get, ref, runTransaction, set, update } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
-import { db, STORE_ID } from "./firebase.js?v=20261202b";
-import { INITIAL_YEAR, jstParts, sameVal, merge3, profileOf, notesToMap, toRecord, entriesOf, staffArrayFromMap, migrateStaffObj } from "./model.js?v=20261202c";
-import { isCurrentUserAdmin, isPrivilegedUser } from "./access.js?v=20261202c";
-import { showToast, showModal, markDirty, clearDirty } from "./ui.js?v=20261202b";
-import { appState } from "./app-state.js?v=20261202b";
+import { db, STORE_ID } from "./firebase.js?v=20261202c";
+import { INITIAL_YEAR, jstParts, sameVal, merge3, profileOf, notesToMap, toRecord, entriesOf, staffArrayFromMap, migrateStaffObj } from "./model.js?v=20261202d";
+import { isCurrentUserAdmin, isPrivilegedUser } from "./access.js?v=20261202d";
+import { showToast, showModal, markDirty, clearDirty } from "./ui.js?v=20261202c";
+import { appState } from "./app-state.js?v=20261202c";
 
 export const stateRef = ref(db, `stores/${STORE_ID}/ats/state`); // 旧:全員分を1か所に置いていた場所。段階3の移行元で、移行後は管理者だけが読める控えになる
 export const historyRef = ref(db, `stores/${STORE_ID}/ats/history`); // 変更履歴。段階3から {履歴id: 1件} の形(以前は配列で、追加のたびに全体を書き直していた)
@@ -75,7 +75,7 @@ export async function pruneBackups(){
 }
 export const deletedStaffRef = ()=> ref(db, `stores/${STORE_ID}/ats/deletedStaff`);
 export const membersRef = ref(db, `members/${STORE_ID}`);
-/* 「見た」記録の置き場所(新着の目印 NEW・赤丸に使う)。説明は index.html の「新着の目印」の見出し */
+/* 「見た」記録の置き場所(新着の目印 NEW・赤丸に使う)。説明は main.js の「新着の目印」の見出し */
 export const seenRef = (id, sub)=> ref(db, `stores/${STORE_ID}/ats/seen/${id}${sub ? "/"+sub : ""}`);
 
 /* ============================== 自動バックアップ ==============================
