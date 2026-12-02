@@ -1,6 +1,6 @@
 /* データ分析の画面(勤続 × 達成率の散布図・★保持者など)(リファクタリング回4の16。2026-12-02 に js/main.js からそのまま移した)。
    main.js とお互いに読み込み合っている。このファイルのいちばん外側(関数の外)では main.js の名前を使わない(読み込みの途中で、まだ用意できていないことがある)。
-   変えたら、main.js の読み込み(views/analysis.js?v=)を新しくし、main.js も変わったことになるので index.html と views/ の main.js?v= も新しくする("main.js?v=" で探す) */
+   変えたら、読み込んでいる所("analysis.js?v=" で探す。main.js のことも、ほかの画面のファイルのこともある)をすべて同じ値に新しくし、読み込む側のファイルも変わったことになるので、その読み込み元の ?v= も同じように新しくする(最後は index.html と views/ の main.js?v=。"main.js?v=" で探す) */
 import { CATEGORIES, starAt, computeTenureMonths, affiliationMatches, OPERATION_ITEMS, itemAppliesToStaff, personalAchievementPct } from "../model.js?v=20261202f";
 import { esc } from "../ui.js?v=20261202e";
 import { appState } from "../app-state.js?v=20261202d";
@@ -47,7 +47,6 @@ function buildScatterSVG(points){
   </svg>`;
 }
 let analysisFilter = "all"; // all | hall | kitchen
-/* その項目に関係する所属の在籍・被評価者のうち、★基準を満たしている人を返す(単一障害点検出用) */
 /* その項目に関係する所属・雇用区分の在籍・被評価者のうち、★基準を満たしている人を返す(単一障害点検出用)。
    対象母数(relevantCount)も一緒に返す:保持者数だけでなく「対象が何人中何人か」を見るため。 */
 function itemStarHolders(item, year, period){
@@ -164,8 +163,6 @@ const ANALYSIS_MODULES = [
   },
 ];
 const analysisOpenState = {}; // {[moduleId]: boolean} 未設定(undefined)は「開いている」扱い
-
-
 
 export function renderAnalysis(){
   const wrap = document.createElement("div");

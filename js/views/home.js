@@ -1,6 +1,6 @@
 /* ホーム画面(リファクタリング回4の6。2026-12-02 に js/main.js からそのまま移した)。
    main.js とお互いに読み込み合っている。このファイルのいちばん外側(関数の外)では main.js の名前を使わない(読み込みの途中で、まだ用意できていないことがある)。
-   変えたら、読み込んでいる所(main.js のほか、画面のファイルからも読み込まれる。"home.js?v=" で探す)をすべて同じ値に新しくし、読み込む側の画面のファイルも変わったことになるので main.js の views/○○.js?v= も上げ、main.js も変わったことになるので index.html と views/ の main.js?v= も新しくする("main.js?v=" で探す) */
+   変えたら、読み込んでいる所("home.js?v=" で探す。main.js のことも、ほかの画面のファイルのこともある)をすべて同じ値に新しくし、読み込む側のファイルも変わったことになるので、その読み込み元の ?v= も同じように新しくする(最後は index.html と views/ の main.js?v=。"main.js?v=" で探す) */
 import { periodName, periodFull, emptyPeriods } from "../model.js?v=20261202f";
 import { currentStaffObj, evaluatorCandidates, assignedEvaluatorOf, activeEvaluatees, assigneesOf, evalStatus, EVAL_STATUS_LABEL, isCurrentUserAdmin } from "../access.js?v=20261202f";
 import { esc } from "../ui.js?v=20261202e";

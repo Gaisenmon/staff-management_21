@@ -1,6 +1,6 @@
 /* 自己評価の画面(一般スタッフ専用)(リファクタリング回4の12。2026-12-02 に js/main.js からそのまま移した)。
    main.js とお互いに読み込み合っている。このファイルのいちばん外側(関数の外)では main.js の名前を使わない(読み込みの途中で、まだ用意できていないことがある)。
-   変えたら、main.js の読み込み(views/selfEval.js?v=)を新しくし、main.js も変わったことになるので index.html と views/ の main.js?v= も新しくする("main.js?v=" で探す) */
+   変えたら、読み込んでいる所("selfEval.js?v=" で探す。main.js のことも、ほかの画面のファイルのこともある)をすべて同じ値に新しくし、読み込む側のファイルも変わったことになるので、その読み込み元の ?v= も同じように新しくする(最後は index.html と views/ の main.js?v=。"main.js?v=" で探す) */
 import { CATEGORIES, periodName, periodFull, emptyScores, emptyPeriods } from "../model.js?v=20261202f";
 import { saveState } from "../store.js?v=20261202f";
 import { currentStaffObj } from "../access.js?v=20261202f";

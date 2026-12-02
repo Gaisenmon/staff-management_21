@@ -1,6 +1,6 @@
 /* ATS評価-個人の画面(紙の評価票と同じ形で4期間を横並びに表示・グラフ)(リファクタリング回4の15。2026-12-02 に js/main.js からそのまま移した)。
    main.js とお互いに読み込み合っている。このファイルのいちばん外側(関数の外)では main.js の名前を使わない(読み込みの途中で、まだ用意できていないことがある)。
-   変えたら、main.js の読み込み(views/personal.js?v=)を新しくし、main.js も変わったことになるので index.html と views/ の main.js?v= も新しくする("main.js?v=" で探す) */
+   変えたら、読み込んでいる所("personal.js?v=" で探す。main.js のことも、ほかの画面のファイルのこともある)をすべて同じ値に新しくし、読み込む側のファイルも変わったことになるので、その読み込み元の ?v= も同じように新しくする(最後は index.html と views/ の main.js?v=。"main.js?v=" で探す) */
 import { CATEGORIES, PERIODS, periodName, periodFull, scoreClass, totalScore, emptyPeriods, computeTenureText, OPERATION_ITEMS, itemAppliesToStaff } from "../model.js?v=20261202f";
 import { STORE_SHORT } from "../firebase.js?v=20261202d";
 import { esc } from "../ui.js?v=20261202e";
@@ -23,7 +23,6 @@ function storeAverageTotal(year, period){
   const sum = activeStaff.reduce((acc,s)=> acc + totalScore(s.yearData[year][period]), 0);
   return Math.round((sum / activeStaff.length) * 10) / 10;
 }
-
 
 function buildLineChartSVG(labels, seriesIndividual, seriesAvg, maxVal){
   const width=520, height=200, pad={top:16,right:16,bottom:26,left:30};
@@ -76,7 +75,6 @@ function buildPersonalRadarSVG(labels, individualPct, avgPct){
   const indPoly = `<polygon points="${polyStr(indPts)}" fill="#C1531B" fill-opacity="0.22" stroke="#C1531B" stroke-width="2.5"/>`;
   return `<svg viewBox="0 0 ${width} ${height}" width="100%" style="max-width:460px;display:block;margin:0 auto;">${rings}${axisLines}${avgPoly}${indPoly}${textLabels}</svg>`;
 }
-
 
 export function renderPersonal(){
   const wrap = document.createElement("div");

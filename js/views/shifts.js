@@ -1,6 +1,6 @@
 /* シフトデータの画面(Excel の取り込み・日別の表・シフト×スキル充足チェック)(リファクタリング回4の17。2026-12-02 に js/main.js からそのまま移した)。
    main.js とお互いに読み込み合っている。このファイルのいちばん外側(関数の外)では main.js の名前を使わない(読み込みの途中で、まだ用意できていないことがある)。
-   変えたら、main.js の読み込み(views/shifts.js?v=)を新しくし、main.js も変わったことになるので index.html と views/ の main.js?v= も新しくする("main.js?v=" で探す)
+   変えたら、読み込んでいる所("shifts.js?v=" で探す。main.js のことも、ほかの画面のファイルのこともある)をすべて同じ値に新しくし、読み込む側のファイルも変わったことになるので、その読み込み元の ?v= も同じように新しくする(最後は index.html と views/ の main.js?v=。"main.js?v=" で探す)
    このファイルの中で、stores/{店舗}/shifts・shiftDates のパスを直接組み立てている(store.js の外にあるパス)。パスを変える前に利用者の承認を得る。 */
 import { ref, set, get, update } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 import { CATEGORIES, PERIODS, periodName, periodFull, starAt, todayISO, isValidShiftDate, timeStrToMinutes, hourLabel } from "../model.js?v=20261202f";
@@ -51,7 +51,7 @@ function ensureShiftDateListLoaded(){
 }
 let shiftFetchInFlight = {};
 /* シフトデータを(未取得なら)Firebaseから取り込んでキャッシュする共通処理。
-   シフトデータタブ・データ分析タブの両方から使う。 */
+   シフトデータタブで使う(以前はデータ分析タブからも使っていた)。 */
 function ensureShiftDataLoaded(date){
   if(!isValidShiftDate(date)) return;
   if(!(date in shiftDataCache) && !shiftFetchInFlight[date]){
