@@ -6,12 +6,12 @@
    購読(handleRemoteState)は画面の描き直しと結び付いているので、main.js にある。メンバー表の同期は access.js。
    access.js とはお互いに読み込み合っている。読み込んだ直後(ファイルのいちばん外側)で相手の関数を呼ぶと、まだ用意できていないことがあるので、呼ぶのは関数の中だけにする。
    保存の形との変換(profileOf・toRecord・fromRecord など)は、データベースに触らないので model.js にある。
-   このファイルを読み込むところは、すべて同じ ?v= を付ける。変えたら、読み込んでいるファイル(main.js・access.js)の ?v= も新しくする(access.js も変わったことになるので、access.js の ?v= も上げる) */
+   このファイルを読み込むところは、すべて同じ ?v= を付ける。変えたら、このファイルを読み込んでいるすべてのファイル("store.js?v=" で探す。js/ と js/views/)の ?v= を同じ値に新しくし、読み込む側も変わったことになるので、その読み込み元の ?v= も順に上げる */
 import { get, ref, runTransaction, set, update } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
-import { db, STORE_ID } from "./firebase.js?v=20261202c";
-import { INITIAL_YEAR, jstParts, sameVal, merge3, profileOf, notesToMap, toRecord, entriesOf, staffArrayFromMap, migrateStaffObj } from "./model.js?v=20261202d";
+import { db, STORE_ID } from "./firebase.js?v=20261202d";
+import { INITIAL_YEAR, jstParts, sameVal, merge3, profileOf, notesToMap, toRecord, entriesOf, staffArrayFromMap, migrateStaffObj } from "./model.js?v=20261202e";
 import { isCurrentUserAdmin, isPrivilegedUser } from "./access.js?v=20261202e";
-import { showToast, showModal, markDirty, clearDirty } from "./ui.js?v=20261202c";
+import { showToast, showModal, markDirty, clearDirty } from "./ui.js?v=20261202d";
 import { appState } from "./app-state.js?v=20261202c";
 
 export const stateRef = ref(db, `stores/${STORE_ID}/ats/state`); // 旧:全員分を1か所に置いていた場所。段階3の移行元で、移行後は管理者だけが読める控えになる
