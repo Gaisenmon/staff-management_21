@@ -916,7 +916,7 @@ function renderView(){
   if(appState.activeTab==="history")    main.appendChild(renderHistory());
 }
 
-/* ---------- 複数の画面で使う部品(スタッフの検索欄・カテゴリの色・評価入力の変更前の写し・サーバー上の期間データ・点数表) ---------- */
+/* ---------- 複数の画面で使う部品(スタッフの検索欄・カテゴリの色・評価入力の変更前の写し・サーバー上の期間データ・点数表・チャット(一言メモ)) ---------- */
 /* 名前で絞り込める検索欄。プルダウンだと人数が多い時に探しづらいための代替。
    input+datalistではなく自前でドロップダウンパネルを描画している(iOS Safariでdatalistの候補が
    ほぼ表示されない/不安定という問題があるため、どの端末でも同じ見た目・動きになるようにした)。 */
@@ -1019,116 +1019,6 @@ export function buildScoreChipTable(scores, {locked=false, onChange=()=>{}, cats
     });
   });
   return list;
-}
-
-/* ============================== ATS評価-個人(紙の評価票と同じ形で、4期間を横並びに表示。閲覧専用) ============================== */
-/* ---------- 個人タブ用:カテゴリ別達成率・店舗平均・SVGチャート ---------- */
-function storeItemAvgPct(year, period, item){
-  const relevantStaff = appState.state.staff.filter(s=>
-    s.isEvaluatee && s.status==="active" && s.yearData[year] && itemAppliesToStaff(item, s)
-  );
-  if(relevantStaff.length===0) return 0;
-  const sum = relevantStaff.reduce((acc,s)=> acc + ((s.yearData[year][period].scores[item.name] ?? 0) / item.max * 100), 0);
-  return Math.round(sum / relevantStaff.length);
-}
-function storeAverageTotal(year, period){
-  const activeStaff = appState.state.staff.filter(s=>s.isEvaluatee && s.status==="active" && s.yearData[year]);
-  if(activeStaff.length===0) return 0;
-  const sum = activeStaff.reduce((acc,s)=> acc + totalScore(s.yearData[year][period]), 0);
-  return Math.round((sum / activeStaff.length) * 10) / 10;
-}
-
-/* ============================== データ分析(勤続 × 達成率の散布図) ============================== */
-/* 勤続(横軸) × 達成率(縦軸)の散布図。バケツ分け・伸び率の判定は行わず、点をそのままプロットする。 */
-function buildScatterSVG(points){
-  const width=760, height=440, pad={top:16, right:80, bottom:54, left:60};
-  const plotW = width-pad.left-pad.right, plotH = height-pad.top-pad.bottom;
-  const maxMonths = Math.max(24, ...points.map(p=>p.months), 1);
-  const xFor = m => pad.left + (m/maxMonths)*plotW;
-  const yFor = pct => pad.top + plotH - (Math.max(0,Math.min(100,pct))/100)*plotH;
-  const yGrid = [0,25,50,75,100].map(v=>{
-    const yy = yFor(v);
-    return `<line x1="${pad.left}" y1="${yy}" x2="${width-pad.right}" y2="${yy}" stroke="#E7DFD2" stroke-width="1"/><text x="${pad.left-8}" y="${yy+3}" font-size="9" fill="#8A7F72" text-anchor="end">${v}%</text>`;
-  }).join("");
-  const maxYears = Math.ceil(maxMonths/12);
-  const xGrid = [];
-  for(let yrs=0; yrs<=maxYears; yrs++){
-    const xx = xFor(yrs*12);
-    if(xx > width-pad.right+1) continue;
-    xGrid.push(`<line x1="${xx}" y1="${pad.top}" x2="${xx}" y2="${height-pad.bottom}" stroke="#F1EBDF" stroke-width="1"/><text x="${xx}" y="${height-pad.bottom+16}" font-size="9" fill="#8A7F72" text-anchor="middle">${yrs}年</text>`);
-  }
-  const axisLines = `
-    <line x1="${pad.left}" y1="${pad.top}" x2="${pad.left}" y2="${height-pad.bottom}" stroke="#8A7F72" stroke-width="1.5"/>
-    <line x1="${pad.left}" y1="${height-pad.bottom}" x2="${width-pad.right}" y2="${height-pad.bottom}" stroke="#8A7F72" stroke-width="1.5"/>
-  `;
-  const axisTitles = `
-    <text x="${pad.left + plotW/2}" y="${height-8}" font-size="11.5" font-weight="700" fill="#2B2420" text-anchor="middle">勤続年数</text>
-    <text x="16" y="${pad.top + plotH/2}" font-size="11.5" font-weight="700" fill="#2B2420" text-anchor="middle" transform="rotate(-90 16 ${pad.top + plotH/2})">オペレーション15項目達成率</text>
-  `;
-  const dots = points.map(p=>{
-    const px = xFor(p.months), py = yFor(p.pct);
-    return `<g>
-      <circle cx="${px}" cy="${py}" r="5" fill="#C1531B" fill-opacity="0.78" stroke="#9C4013" stroke-width="1">
-        <title>${esc(p.label)}:勤続${(p.months/12).toFixed(1)}年 ・ 達成率${p.pct}%</title>
-      </circle>
-      <text x="${px+7}" y="${py+3}" font-size="9" fill="#2B2420">${esc(p.label)}</text>
-    </g>`;
-  }).join("");
-  return `<svg viewBox="0 0 ${width} ${height}" width="100%" style="max-width:800px;display:block;">
-    ${axisTitles}${yGrid}${xGrid.join("")}${axisLines}${dots}
-  </svg>`;
-}
-
-function buildLineChartSVG(labels, seriesIndividual, seriesAvg, maxVal){
-  const width=520, height=200, pad={top:16,right:16,bottom:26,left:30};
-  const plotW = width-pad.left-pad.right, plotH = height-pad.top-pad.bottom;
-  const n = labels.length;
-  const xFor = i => pad.left + (n<=1?0:(plotW*i/(n-1)));
-  const yFor = v => pad.top + plotH - (plotH * Math.max(0,Math.min(maxVal,v))/Math.max(1,maxVal));
-  const grid = [0,0.5,1].map(f=>{
-    const y = pad.top + plotH*(1-f);
-    const val = Math.round(maxVal*f);
-    return `<line x1="${pad.left}" y1="${y}" x2="${width-pad.right}" y2="${y}" stroke="#E7DFD2" stroke-width="1"/><text x="${pad.left-6}" y="${y+3}" font-size="9" fill="#8A7F72" text-anchor="end">${val}</text>`;
-  }).join("");
-  const xLabels = labels.map((l,i)=>`<text x="${xFor(i)}" y="${height-8}" font-size="10" fill="#2B2420" text-anchor="middle">${l}</text>`).join("");
-  const pathFor = series => series.map((v,i)=> `${i===0?"M":"L"} ${xFor(i)} ${yFor(v)}`).join(" ");
-  const dotsFor = (series,color) => series.map((v,i)=> `<circle cx="${xFor(i)}" cy="${yFor(v)}" r="3.5" fill="${color}"/>`).join("");
-  const avgPart = seriesAvg ? `<path d="${pathFor(seriesAvg)}" fill="none" stroke="#8A7F72" stroke-width="2" stroke-dasharray="4,3"/>${dotsFor(seriesAvg,"#8A7F72")}` : "";
-  const indPart = `<path d="${pathFor(seriesIndividual)}" fill="none" stroke="#C1531B" stroke-width="2.5"/>${dotsFor(seriesIndividual,"#C1531B")}`;
-  return `<svg viewBox="0 0 ${width} ${height}" width="100%" style="max-width:520px;display:block;">${grid}${xLabels}${avgPart}${indPart}</svg>`;
-}
-function buildPersonalRadarSVG(labels, individualPct, avgPct){
-  const width=460, height=400, center={x:width/2, y:height/2}, radius=130;
-  const n = labels.length;
-  const angleStep = (2*Math.PI)/n;
-  const pointFor = (val,i) => {
-    const r = radius*(Math.max(0,Math.min(100,val))/100);
-    const angle = -Math.PI/2 + i*angleStep;
-    return [center.x + r*Math.cos(angle), center.y + r*Math.sin(angle)];
-  };
-  const polyStr = pts => pts.map(p=>p.join(",")).join(" ");
-  const rings = [20,40,60,80,100].map(level=>{
-    const pts = labels.map((_,i)=> pointFor(level,i));
-    return `<polygon points="${polyStr(pts)}" fill="none" stroke="#E7DFD2" stroke-width="1"/>`;
-  }).join("");
-  const axisLines = labels.map((_,i)=>{
-    const [x,y] = pointFor(100,i);
-    return `<line x1="${center.x}" y1="${center.y}" x2="${x}" y2="${y}" stroke="#E7DFD2" stroke-width="1"/>`;
-  }).join("");
-  const textLabels = labels.map((lb,i)=>{
-    const angle = -Math.PI/2 + i*angleStep;
-    const lx = center.x + (radius+20)*Math.cos(angle);
-    const ly = center.y + (radius+20)*Math.sin(angle);
-    let anchor = "middle";
-    if(Math.cos(angle) > 0.15) anchor = "start";
-    else if(Math.cos(angle) < -0.15) anchor = "end";
-    return `<text x="${lx}" y="${ly}" font-size="9.5" font-weight="700" fill="#2B2420" text-anchor="${anchor}" dominant-baseline="middle">${lb}</text>`;
-  }).join("");
-  const avgPts = labels.map((_,i)=> pointFor(avgPct[i],i));
-  const indPts = labels.map((_,i)=> pointFor(individualPct[i],i));
-  const avgPoly = `<polygon points="${polyStr(avgPts)}" fill="none" stroke="#8A7F72" stroke-width="2" stroke-dasharray="4,3"/>`;
-  const indPoly = `<polygon points="${polyStr(indPts)}" fill="#C1531B" fill-opacity="0.22" stroke="#C1531B" stroke-width="2.5"/>`;
-  return `<svg viewBox="0 0 ${width} ${height}" width="100%" style="max-width:460px;display:block;margin:0 auto;">${rings}${axisLines}${avgPoly}${indPoly}${textLabels}</svg>`;
 }
 
 /* 一言メモ(成長ログ)をチャットの形で見せる。四半期の正式な評価とは別に、評価者・本人どちらからでも
@@ -1257,6 +1147,77 @@ export function renderGrowthNotes(staffObj, opts = {}){
 
   return card;
 }
+
+/* ============================== ATS評価-個人(紙の評価票と同じ形で、4期間を横並びに表示。閲覧専用) ============================== */
+/* ---------- 個人タブ用:カテゴリ別達成率・店舗平均・SVGチャート ---------- */
+function storeItemAvgPct(year, period, item){
+  const relevantStaff = appState.state.staff.filter(s=>
+    s.isEvaluatee && s.status==="active" && s.yearData[year] && itemAppliesToStaff(item, s)
+  );
+  if(relevantStaff.length===0) return 0;
+  const sum = relevantStaff.reduce((acc,s)=> acc + ((s.yearData[year][period].scores[item.name] ?? 0) / item.max * 100), 0);
+  return Math.round(sum / relevantStaff.length);
+}
+function storeAverageTotal(year, period){
+  const activeStaff = appState.state.staff.filter(s=>s.isEvaluatee && s.status==="active" && s.yearData[year]);
+  if(activeStaff.length===0) return 0;
+  const sum = activeStaff.reduce((acc,s)=> acc + totalScore(s.yearData[year][period]), 0);
+  return Math.round((sum / activeStaff.length) * 10) / 10;
+}
+
+
+function buildLineChartSVG(labels, seriesIndividual, seriesAvg, maxVal){
+  const width=520, height=200, pad={top:16,right:16,bottom:26,left:30};
+  const plotW = width-pad.left-pad.right, plotH = height-pad.top-pad.bottom;
+  const n = labels.length;
+  const xFor = i => pad.left + (n<=1?0:(plotW*i/(n-1)));
+  const yFor = v => pad.top + plotH - (plotH * Math.max(0,Math.min(maxVal,v))/Math.max(1,maxVal));
+  const grid = [0,0.5,1].map(f=>{
+    const y = pad.top + plotH*(1-f);
+    const val = Math.round(maxVal*f);
+    return `<line x1="${pad.left}" y1="${y}" x2="${width-pad.right}" y2="${y}" stroke="#E7DFD2" stroke-width="1"/><text x="${pad.left-6}" y="${y+3}" font-size="9" fill="#8A7F72" text-anchor="end">${val}</text>`;
+  }).join("");
+  const xLabels = labels.map((l,i)=>`<text x="${xFor(i)}" y="${height-8}" font-size="10" fill="#2B2420" text-anchor="middle">${l}</text>`).join("");
+  const pathFor = series => series.map((v,i)=> `${i===0?"M":"L"} ${xFor(i)} ${yFor(v)}`).join(" ");
+  const dotsFor = (series,color) => series.map((v,i)=> `<circle cx="${xFor(i)}" cy="${yFor(v)}" r="3.5" fill="${color}"/>`).join("");
+  const avgPart = seriesAvg ? `<path d="${pathFor(seriesAvg)}" fill="none" stroke="#8A7F72" stroke-width="2" stroke-dasharray="4,3"/>${dotsFor(seriesAvg,"#8A7F72")}` : "";
+  const indPart = `<path d="${pathFor(seriesIndividual)}" fill="none" stroke="#C1531B" stroke-width="2.5"/>${dotsFor(seriesIndividual,"#C1531B")}`;
+  return `<svg viewBox="0 0 ${width} ${height}" width="100%" style="max-width:520px;display:block;">${grid}${xLabels}${avgPart}${indPart}</svg>`;
+}
+function buildPersonalRadarSVG(labels, individualPct, avgPct){
+  const width=460, height=400, center={x:width/2, y:height/2}, radius=130;
+  const n = labels.length;
+  const angleStep = (2*Math.PI)/n;
+  const pointFor = (val,i) => {
+    const r = radius*(Math.max(0,Math.min(100,val))/100);
+    const angle = -Math.PI/2 + i*angleStep;
+    return [center.x + r*Math.cos(angle), center.y + r*Math.sin(angle)];
+  };
+  const polyStr = pts => pts.map(p=>p.join(",")).join(" ");
+  const rings = [20,40,60,80,100].map(level=>{
+    const pts = labels.map((_,i)=> pointFor(level,i));
+    return `<polygon points="${polyStr(pts)}" fill="none" stroke="#E7DFD2" stroke-width="1"/>`;
+  }).join("");
+  const axisLines = labels.map((_,i)=>{
+    const [x,y] = pointFor(100,i);
+    return `<line x1="${center.x}" y1="${center.y}" x2="${x}" y2="${y}" stroke="#E7DFD2" stroke-width="1"/>`;
+  }).join("");
+  const textLabels = labels.map((lb,i)=>{
+    const angle = -Math.PI/2 + i*angleStep;
+    const lx = center.x + (radius+20)*Math.cos(angle);
+    const ly = center.y + (radius+20)*Math.sin(angle);
+    let anchor = "middle";
+    if(Math.cos(angle) > 0.15) anchor = "start";
+    else if(Math.cos(angle) < -0.15) anchor = "end";
+    return `<text x="${lx}" y="${ly}" font-size="9.5" font-weight="700" fill="#2B2420" text-anchor="${anchor}" dominant-baseline="middle">${lb}</text>`;
+  }).join("");
+  const avgPts = labels.map((_,i)=> pointFor(avgPct[i],i));
+  const indPts = labels.map((_,i)=> pointFor(individualPct[i],i));
+  const avgPoly = `<polygon points="${polyStr(avgPts)}" fill="none" stroke="#8A7F72" stroke-width="2" stroke-dasharray="4,3"/>`;
+  const indPoly = `<polygon points="${polyStr(indPts)}" fill="#C1531B" fill-opacity="0.22" stroke="#C1531B" stroke-width="2.5"/>`;
+  return `<svg viewBox="0 0 ${width} ${height}" width="100%" style="max-width:460px;display:block;margin:0 auto;">${rings}${axisLines}${avgPoly}${indPoly}${textLabels}</svg>`;
+}
+
 
 function renderPersonal(){
   const wrap = document.createElement("div");
@@ -1421,7 +1382,46 @@ function renderPersonal(){
 
   return wrap;
 }
-/* ============================== 9BOXマップ ============================== */
+/* ============================== データ分析(勤続 × 達成率の散布図) ============================== */
+/* 勤続(横軸) × 達成率(縦軸)の散布図。バケツ分け・伸び率の判定は行わず、点をそのままプロットする。 */
+function buildScatterSVG(points){
+  const width=760, height=440, pad={top:16, right:80, bottom:54, left:60};
+  const plotW = width-pad.left-pad.right, plotH = height-pad.top-pad.bottom;
+  const maxMonths = Math.max(24, ...points.map(p=>p.months), 1);
+  const xFor = m => pad.left + (m/maxMonths)*plotW;
+  const yFor = pct => pad.top + plotH - (Math.max(0,Math.min(100,pct))/100)*plotH;
+  const yGrid = [0,25,50,75,100].map(v=>{
+    const yy = yFor(v);
+    return `<line x1="${pad.left}" y1="${yy}" x2="${width-pad.right}" y2="${yy}" stroke="#E7DFD2" stroke-width="1"/><text x="${pad.left-8}" y="${yy+3}" font-size="9" fill="#8A7F72" text-anchor="end">${v}%</text>`;
+  }).join("");
+  const maxYears = Math.ceil(maxMonths/12);
+  const xGrid = [];
+  for(let yrs=0; yrs<=maxYears; yrs++){
+    const xx = xFor(yrs*12);
+    if(xx > width-pad.right+1) continue;
+    xGrid.push(`<line x1="${xx}" y1="${pad.top}" x2="${xx}" y2="${height-pad.bottom}" stroke="#F1EBDF" stroke-width="1"/><text x="${xx}" y="${height-pad.bottom+16}" font-size="9" fill="#8A7F72" text-anchor="middle">${yrs}年</text>`);
+  }
+  const axisLines = `
+    <line x1="${pad.left}" y1="${pad.top}" x2="${pad.left}" y2="${height-pad.bottom}" stroke="#8A7F72" stroke-width="1.5"/>
+    <line x1="${pad.left}" y1="${height-pad.bottom}" x2="${width-pad.right}" y2="${height-pad.bottom}" stroke="#8A7F72" stroke-width="1.5"/>
+  `;
+  const axisTitles = `
+    <text x="${pad.left + plotW/2}" y="${height-8}" font-size="11.5" font-weight="700" fill="#2B2420" text-anchor="middle">勤続年数</text>
+    <text x="16" y="${pad.top + plotH/2}" font-size="11.5" font-weight="700" fill="#2B2420" text-anchor="middle" transform="rotate(-90 16 ${pad.top + plotH/2})">オペレーション15項目達成率</text>
+  `;
+  const dots = points.map(p=>{
+    const px = xFor(p.months), py = yFor(p.pct);
+    return `<g>
+      <circle cx="${px}" cy="${py}" r="5" fill="#C1531B" fill-opacity="0.78" stroke="#9C4013" stroke-width="1">
+        <title>${esc(p.label)}:勤続${(p.months/12).toFixed(1)}年 ・ 達成率${p.pct}%</title>
+      </circle>
+      <text x="${px+7}" y="${py+3}" font-size="9" fill="#2B2420">${esc(p.label)}</text>
+    </g>`;
+  }).join("");
+  return `<svg viewBox="0 0 ${width} ${height}" width="100%" style="max-width:800px;display:block;">
+    ${axisTitles}${yGrid}${xGrid.join("")}${axisLines}${dots}
+  </svg>`;
+}
 let nineboxFilter = "all"; // all | hall | kitchen
 /* その項目に関係する所属の在籍・被評価者のうち、★基準を満たしている人を返す(単一障害点検出用) */
 /* その項目に関係する所属・雇用区分の在籍・被評価者のうち、★基準を満たしている人を返す(単一障害点検出用)。
@@ -1541,124 +1541,6 @@ const ANALYSIS_MODULES = [
 ];
 const analysisOpenState = {}; // {[moduleId]: boolean} 未設定(undefined)は「開いている」扱い
 
-/* シフト×スキル充足チェック。データ分析タブではなくシフトデータタブに表示する。
-   開店準備(9-10時)・閉店後片付け(22時)は営業時間外の作業なのでチェック対象から除外する。 */
-const SKILL_CHECK_EXCLUDED_HOURS = [9, 10, 22];
-// 不足ポジション検知専用の年度・時期(データ分析タブのnineboxPeriodとは独立させ、
-// タブをまたいで判定基準がこっそり変わらないようにする)。初回はnullでrenderShiftSkillCheck内で初期化。
-let shiftSkillYear = null;
-let shiftSkillPeriod = null;
-function renderShiftSkillCheck(date){
-  if(shiftSkillYear === null) shiftSkillYear = appState.selectedYear;
-  if(shiftSkillPeriod === null) shiftSkillPeriod = appState.dashboardPeriod;
-
-  const container = document.createElement("div");
-  const title = document.createElement("div");
-  title.style.cssText = "font-weight:800;font-size:15px;margin-bottom:10px;";
-  title.textContent = "不足ポジション検知";
-  container.appendChild(title);
-
-  const criteriaRow = document.createElement("div");
-  criteriaRow.style.cssText = "display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px;";
-  const criteriaLabel = document.createElement("span");
-  criteriaLabel.style.cssText = "font-size:12px;color:var(--muted);font-weight:700;";
-  criteriaLabel.textContent = "評価基準:";
-  criteriaRow.appendChild(criteriaLabel);
-  const yearSelect = document.createElement("select");
-  yearSelect.style.cssText = "width:auto;padding:5px 8px;font-size:12.5px;";
-  yearSelect.innerHTML = appState.state.years.map(y=>`<option value="${y}" ${y===shiftSkillYear?"selected":""}>${y}年度</option>`).join("");
-  yearSelect.onchange = ()=>{ shiftSkillYear = yearSelect.value; render(); };
-  criteriaRow.appendChild(yearSelect);
-  PERIODS.forEach(p=>{
-    const b = document.createElement("button");
-    b.textContent = periodName(p);
-    b.title = periodFull(p);
-    b.className = p===shiftSkillPeriod ? "active" : "";
-    b.style.cssText = "font-size:12px;padding:5px 12px;";
-    b.onclick = ()=>{ shiftSkillPeriod = p; render(); };
-    criteriaRow.appendChild(b);
-  });
-  container.appendChild(criteriaRow);
-
-  const shiftData = shiftDataCache[date];
-  if(!shiftData){
-    const empty = document.createElement("div");
-    empty.className = "empty";
-    empty.textContent = `${date}のシフトデータがまだありません`;
-    container.appendChild(empty);
-    return container;
-  }
-
-  const norm = s => s.replace(/\s+/g,"");
-  const staffSegments = shiftData.staff.map(s=>{
-    const match = appState.state.staff.find(st=> norm(st.name) === norm(s.name));
-    const segs = (s.segments||[]).map(seg=>({
-      label: seg.label,
-      startMin: timeStrToMinutes(seg.start),
-      endMin: timeStrToMinutes(seg.end),
-    })).filter(seg=> seg.startMin!==null && seg.endMin!==null);
-    return { name: s.name, staffObj: match, segments: segs };
-  });
-
-  let minHour = Infinity, maxHour = -Infinity;
-  staffSegments.forEach(s=> s.segments.forEach(seg=>{
-    minHour = Math.min(minHour, Math.floor(seg.startMin/60));
-    maxHour = Math.max(maxHour, Math.ceil(seg.endMin/60));
-  }));
-  if(!isFinite(minHour)){
-    const empty = document.createElement("div");
-    empty.className = "empty";
-    empty.textContent = "この日は誰も勤務していません";
-    container.appendChild(empty);
-    return container;
-  }
-
-  const CATS = [
-    { label:"ホール", items: CATEGORIES.find(c=>c.id==="hall").items },
-    { label:"キッチン", items: CATEGORIES.find(c=>c.id==="kitchen").items },
-  ];
-
-  const findings = [];
-  for(let h=minHour; h<maxHour; h++){
-    if(SKILL_CHECK_EXCLUDED_HOURS.includes(h % 24)) continue; // 開店準備・閉店後片付けは対象外
-    const hStart = h*60, hEnd = h*60+60;
-    CATS.forEach(cat=>{
-      const present = staffSegments.filter(s=> s.segments.some(seg=> seg.label===cat.label && seg.startMin < hEnd && seg.endMin > hStart));
-      if(present.length === 0) return;
-      cat.items.forEach(item=>{
-        const holderCount = present.filter(s=>{
-          if(!s.staffObj) return false;
-          const yd = s.staffObj.yearData[shiftSkillYear];
-          const pd = yd ? yd[shiftSkillPeriod] : null;
-          if(!pd || pd.exempt) return false;
-          const v = pd.scores[item.name] ?? 0;
-          return v >= starAt(item.max);
-        }).length;
-        if(holderCount === 0){
-          findings.push({ hour:h, catLabel:cat.label, itemName:item.name, presentNames: present.map(s=>s.name) });
-        }
-      });
-    });
-  }
-
-  if(findings.length === 0){
-    const empty = document.createElement("div");
-    empty.className = "empty";
-    empty.textContent = "検出された不足はありません";
-    container.appendChild(empty);
-    return container;
-  }
-
-  findings.sort((a,b)=> a.hour - b.hour);
-  findings.forEach(f=>{
-    const row = document.createElement("div");
-    row.style.cssText = "padding:10px 4px;border-bottom:1px solid var(--line);";
-    row.innerHTML = `<div style="font-weight:800;font-size:13px;">${hourLabel(f.hour)} ・ ${f.catLabel} ・ <span style="color:#B23A2E;">${f.itemName}ができる人が0人</span></div><div style="font-size:12px;color:var(--muted);margin-top:3px;">配置されている人:${f.presentNames.map(esc).join("、")}</div>`;
-    container.appendChild(row);
-  });
-
-  return container;
-}
 
 
 function renderNinebox(){
@@ -1890,6 +1772,125 @@ function buildShiftGridSVG(shiftData){
   return `<svg viewBox="0 0 ${width} ${height}" width="${width}" style="display:block;">${gridParts.join("")}${rowParts}</svg>`;
 }
 
+/* シフト×スキル充足チェック。データ分析タブではなくシフトデータタブに表示する。
+   開店準備(9-10時)・閉店後片付け(22時)は営業時間外の作業なのでチェック対象から除外する。 */
+const SKILL_CHECK_EXCLUDED_HOURS = [9, 10, 22];
+// 不足ポジション検知専用の年度・時期(データ分析タブのnineboxPeriodとは独立させ、
+// タブをまたいで判定基準がこっそり変わらないようにする)。初回はnullでrenderShiftSkillCheck内で初期化。
+let shiftSkillYear = null;
+let shiftSkillPeriod = null;
+function renderShiftSkillCheck(date){
+  if(shiftSkillYear === null) shiftSkillYear = appState.selectedYear;
+  if(shiftSkillPeriod === null) shiftSkillPeriod = appState.dashboardPeriod;
+
+  const container = document.createElement("div");
+  const title = document.createElement("div");
+  title.style.cssText = "font-weight:800;font-size:15px;margin-bottom:10px;";
+  title.textContent = "不足ポジション検知";
+  container.appendChild(title);
+
+  const criteriaRow = document.createElement("div");
+  criteriaRow.style.cssText = "display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px;";
+  const criteriaLabel = document.createElement("span");
+  criteriaLabel.style.cssText = "font-size:12px;color:var(--muted);font-weight:700;";
+  criteriaLabel.textContent = "評価基準:";
+  criteriaRow.appendChild(criteriaLabel);
+  const yearSelect = document.createElement("select");
+  yearSelect.style.cssText = "width:auto;padding:5px 8px;font-size:12.5px;";
+  yearSelect.innerHTML = appState.state.years.map(y=>`<option value="${y}" ${y===shiftSkillYear?"selected":""}>${y}年度</option>`).join("");
+  yearSelect.onchange = ()=>{ shiftSkillYear = yearSelect.value; render(); };
+  criteriaRow.appendChild(yearSelect);
+  PERIODS.forEach(p=>{
+    const b = document.createElement("button");
+    b.textContent = periodName(p);
+    b.title = periodFull(p);
+    b.className = p===shiftSkillPeriod ? "active" : "";
+    b.style.cssText = "font-size:12px;padding:5px 12px;";
+    b.onclick = ()=>{ shiftSkillPeriod = p; render(); };
+    criteriaRow.appendChild(b);
+  });
+  container.appendChild(criteriaRow);
+
+  const shiftData = shiftDataCache[date];
+  if(!shiftData){
+    const empty = document.createElement("div");
+    empty.className = "empty";
+    empty.textContent = `${date}のシフトデータがまだありません`;
+    container.appendChild(empty);
+    return container;
+  }
+
+  const norm = s => s.replace(/\s+/g,"");
+  const staffSegments = shiftData.staff.map(s=>{
+    const match = appState.state.staff.find(st=> norm(st.name) === norm(s.name));
+    const segs = (s.segments||[]).map(seg=>({
+      label: seg.label,
+      startMin: timeStrToMinutes(seg.start),
+      endMin: timeStrToMinutes(seg.end),
+    })).filter(seg=> seg.startMin!==null && seg.endMin!==null);
+    return { name: s.name, staffObj: match, segments: segs };
+  });
+
+  let minHour = Infinity, maxHour = -Infinity;
+  staffSegments.forEach(s=> s.segments.forEach(seg=>{
+    minHour = Math.min(minHour, Math.floor(seg.startMin/60));
+    maxHour = Math.max(maxHour, Math.ceil(seg.endMin/60));
+  }));
+  if(!isFinite(minHour)){
+    const empty = document.createElement("div");
+    empty.className = "empty";
+    empty.textContent = "この日は誰も勤務していません";
+    container.appendChild(empty);
+    return container;
+  }
+
+  const CATS = [
+    { label:"ホール", items: CATEGORIES.find(c=>c.id==="hall").items },
+    { label:"キッチン", items: CATEGORIES.find(c=>c.id==="kitchen").items },
+  ];
+
+  const findings = [];
+  for(let h=minHour; h<maxHour; h++){
+    if(SKILL_CHECK_EXCLUDED_HOURS.includes(h % 24)) continue; // 開店準備・閉店後片付けは対象外
+    const hStart = h*60, hEnd = h*60+60;
+    CATS.forEach(cat=>{
+      const present = staffSegments.filter(s=> s.segments.some(seg=> seg.label===cat.label && seg.startMin < hEnd && seg.endMin > hStart));
+      if(present.length === 0) return;
+      cat.items.forEach(item=>{
+        const holderCount = present.filter(s=>{
+          if(!s.staffObj) return false;
+          const yd = s.staffObj.yearData[shiftSkillYear];
+          const pd = yd ? yd[shiftSkillPeriod] : null;
+          if(!pd || pd.exempt) return false;
+          const v = pd.scores[item.name] ?? 0;
+          return v >= starAt(item.max);
+        }).length;
+        if(holderCount === 0){
+          findings.push({ hour:h, catLabel:cat.label, itemName:item.name, presentNames: present.map(s=>s.name) });
+        }
+      });
+    });
+  }
+
+  if(findings.length === 0){
+    const empty = document.createElement("div");
+    empty.className = "empty";
+    empty.textContent = "検出された不足はありません";
+    container.appendChild(empty);
+    return container;
+  }
+
+  findings.sort((a,b)=> a.hour - b.hour);
+  findings.forEach(f=>{
+    const row = document.createElement("div");
+    row.style.cssText = "padding:10px 4px;border-bottom:1px solid var(--line);";
+    row.innerHTML = `<div style="font-weight:800;font-size:13px;">${hourLabel(f.hour)} ・ ${f.catLabel} ・ <span style="color:#B23A2E;">${f.itemName}ができる人が0人</span></div><div style="font-size:12px;color:var(--muted);margin-top:3px;">配置されている人:${f.presentNames.map(esc).join("、")}</div>`;
+    container.appendChild(row);
+  });
+
+  return container;
+}
+
 function renderShifts(){
   const wrap = document.createElement("div");
   const h = document.createElement("h2");
@@ -2119,6 +2120,7 @@ function renderShifts(){
   return wrap;
 }
 
+/* ============================== スタッフマスタ ============================== */
 /* ---- 新しい店舗のスタッフを Excel からまとめて登録する(店舗の立ち上げ用) ----
    以前は、店舗の一覧(Excel)から取り込み用のデータを手元で作り、Firebase のコンソールで取り込んでいた。
    コンソールでの取り込みは場所を間違えると他の店舗のデータが置き換わるので、画面から登録できるようにした。
