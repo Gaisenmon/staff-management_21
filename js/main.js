@@ -24,6 +24,7 @@ import { renderMyNotes } from "./views/notes.js?v=20261202";
 import { renderMyPage } from "./views/mypage.js?v=20261202";
 import { openEntryFor, renderHomeAdmin, renderHomeGeneral } from "./views/home.js?v=20261202";
 import { renderBackupCard } from "./views/backup.js?v=20261202";
+import { renderGoalTraining } from "./views/goal.js?v=20261202";
 
 document.getElementById("login-store").textContent = `${STORE_NAME}:続けるにはログインが必要です`; // 同じページで複数の店舗を開くので、どの店舗かをログイン前に見せる
 
@@ -1203,7 +1204,7 @@ let editingStaffId = null; // スタッフマスタでの編集中スタッフID
 /* 名前で絞り込める検索欄。プルダウンだと人数が多い時に探しづらいための代替。
    input+datalistではなく自前でドロップダウンパネルを描画している(iOS Safariでdatalistの候補が
    ほぼ表示されない/不安定という問題があるため、どの端末でも同じ見た目・動きになるようにした)。 */
-function buildStaffSearchInput(visibleStaff, selectedId, onSelect){
+export function buildStaffSearchInput(visibleStaff, selectedId, onSelect){
   const STATUS_LABEL = {active:"", leave:"(休職)", resigned:"(退職)"};
   const labelFor = s => `${s.name}${STATUS_LABEL[s.status]||""}`;
   const box = document.createElement("div");
@@ -2043,77 +2044,6 @@ function renderPersonal(){
 
   return wrap;
 }
-/* ============================== 目標・教育 ============================== */
-function renderGoalTraining(){
-  const wrap = document.createElement("div");
-  const h = document.createElement("h2");
-  h.className = "title";
-  h.textContent = `目標・教育(${appState.selectedYear}年度)`;
-  wrap.appendChild(h);
-
-  const card = document.createElement("div");
-  card.className = "card no-print";
-  const picker = document.createElement("div");
-  picker.className = "staff-picker";
-  picker.innerHTML = `<label>対象スタッフ</label>`;
-  const visibleStaff = appState.state.staff.filter(s => s.isEvaluatee && (appState.entryShowInactive || s.status==="active"));
-  if(!appState.entrySelectedId || !visibleStaff.some(s=>s.id===appState.entrySelectedId)) appState.entrySelectedId = visibleStaff[0]?.id;
-  picker.appendChild(buildStaffSearchInput(visibleStaff, appState.entrySelectedId, (id)=>{ appState.entrySelectedId = id; render(); }));
-  card.appendChild(picker);
-  // 担当の人からの新しいメッセージがあれば、その人へすぐ移れるようにする
-  const others = new Map();
-  assigneeNoteNews(currentStaffObj()).forEach(({staff})=>{ if(staff.id !== appState.entrySelectedId) others.set(staff.id, {staff, count: (others.get(staff.id)?.count || 0) + 1}); });
-  if(others.size){
-    const newsRow = document.createElement("div");
-    newsRow.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px;font-size:12px;color:var(--muted);font-weight:700;";
-    newsRow.innerHTML = `<span class="new-tag">NEW</span>新しいメッセージ:`;
-    others.forEach(({staff, count})=>{
-      const b = document.createElement("button");
-      b.className = "btn-ghost";
-      b.style.cssText = "padding:3px 10px;font-size:12px;";
-      b.textContent = `${staff.name}(${count})`;
-      b.onclick = ()=>{ appState.entrySelectedId = staff.id; render(); };
-      newsRow.appendChild(b);
-    });
-    card.appendChild(newsRow);
-  }
-  wrap.appendChild(card);
-
-  const staffObj = appState.state.staff.find(s=>s.id===appState.entrySelectedId);
-  if(!staffObj){ return wrap; }
-  if(!staffObj.yearData[appState.selectedYear]) staffObj.yearData[appState.selectedYear] = emptyPeriods();
-
-  wrap.appendChild(renderPeriodButtons(appState.goalTrainingPeriod, (p)=>{ appState.goalTrainingPeriod = p; render(); }));
-
-  // 目標は「設定した期間の次の期間に対する目標」として扱うため、1つ前の期間の値を見る
-  const prevRef = previousPeriodRef(appState.selectedYear, appState.goalTrainingPeriod);
-  const prevPd = prevRef ? staffObj.yearData[prevRef.fiscalYear]?.[prevRef.period] : null;
-
-  const goalCard = document.createElement("div");
-  goalCard.className = "card";
-  goalCard.innerHTML = `
-    <div style="font-weight:800;font-size:14px;margin-bottom:10px;">${periodName(appState.goalTrainingPeriod)}に向けた目標</div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
-      <div>
-        <div style="font-size:12px;color:var(--muted);font-weight:700;margin-bottom:4px;">本人の目標宣言</div>
-        <div style="font-size:14px;font-weight:700;white-space:pre-wrap;">${prevPd?.selfGoal ? esc(prevPd.selfGoal) : "(未設定)"}</div>
-      </div>
-      <div>
-        <div style="font-size:12px;color:var(--muted);font-weight:700;margin-bottom:4px;">評価者の目標設定</div>
-        <div style="font-size:14px;font-weight:700;white-space:pre-wrap;">${prevPd?.evaluatorGoal ? esc(prevPd.evaluatorGoal) : "(未設定)"}</div>
-      </div>
-    </div>
-  `;
-  wrap.appendChild(goalCard);
-
-  // 担当の評価者が開いたら、この人からの新しいメッセージを既読にする(開いている間はNEWを残す)
-  const me = currentStaffObj();
-  assigneeNoteNews(me).filter(x=> x.staff.id === staffObj.id).forEach(({note})=>{ freshNoteIds.add(note.id); markSeen("notes", note.id, 1); });
-  wrap.appendChild(renderGrowthNotes(staffObj, {fresh: freshNoteIds}));
-
-  return wrap;
-}
-
 /* ============================== 9BOXマップ ============================== */
 /* その項目に関係する所属の在籍・被評価者のうち、★基準を満たしている人を返す(単一障害点検出用) */
 /* その項目に関係する所属・雇用区分の在籍・被評価者のうち、★基準を満たしている人を返す(単一障害点検出用)。
