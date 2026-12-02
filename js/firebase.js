@@ -2,7 +2,7 @@
    本番の Firebase の設定はここにある(ブラウザに配られる前提の値。データの保護は Realtime Database のセキュリティルールに、ログインまわりは Authentication の設定による)。
    このファイルを読み込むところは、すべて同じ ?v= を付ける(違うと別のファイルとして2回読み込まれる。エミュレーターでは2回目の接続の切り替えで
    「Cannot call useEmulator() after instance has already been initialized」になって止まることを 2026-12-02 に確認。本番での動きは未確認)。
-   変えたら、読み込んでいるすべてのファイル(index.html・store.js・access.js)の ?v= を新しくする */
+   変えたら、読み込んでいるすべてのファイル(index.html・store.js・access.js・ui.js)の ?v= を新しくする */
 import { connectAuthEmulator, getAuth } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { connectDatabaseEmulator, getDatabase } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
