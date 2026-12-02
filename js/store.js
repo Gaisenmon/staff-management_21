@@ -10,9 +10,9 @@
 import { get, ref, runTransaction, set, update } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 import { db, STORE_ID } from "./firebase.js?v=20261202b";
 import { INITIAL_YEAR, jstParts, sameVal, merge3, profileOf, notesToMap, toRecord, entriesOf, staffArrayFromMap, migrateStaffObj } from "./model.js?v=20261202c";
-import { isCurrentUserAdmin, isPrivilegedUser } from "./access.js?v=20261202b";
-import { showToast, showModal, markDirty, clearDirty } from "./ui.js?v=20261202";
-import { appState } from "./app-state.js?v=20261202";
+import { isCurrentUserAdmin, isPrivilegedUser } from "./access.js?v=20261202c";
+import { showToast, showModal, markDirty, clearDirty } from "./ui.js?v=20261202b";
+import { appState } from "./app-state.js?v=20261202b";
 
 export const stateRef = ref(db, `stores/${STORE_ID}/ats/state`); // 旧:全員分を1か所に置いていた場所。段階3の移行元で、移行後は管理者だけが読める控えになる
 export const historyRef = ref(db, `stores/${STORE_ID}/ats/history`); // 変更履歴。段階3から {履歴id: 1件} の形(以前は配列で、追加のたびに全体を書き直していた)

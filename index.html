@@ -45,12 +45,12 @@ import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut, creat
 import { CATEGORIES, ALL_ITEMS, PERIODS, PERIOD_INFO, periodName, periodFull, starAt, scoreClass, starCount, totalScore, formatTotal, emptyScores, emptyPeriods, computeTenureText, computeTenureMonths, INITIAL_YEAR, jstParts, periodEndDate, isBeforeHire, canon, sameVal, isPlainObj, isIdArray, merge3, mergeHistoryForSave, computeCurrentPeriodDefault, csvEscape, affiliationMatches, clonePeriod, categoryPct, OPERATION_ITEMS, affiliationMatchesItem, itemAppliesToStaff, personalAchievementPct, todayISO, isValidShiftDate, timeStrToMinutes, hourLabel, importHeaderKey, toHalfDigits, importEmployType, importAffiliation, importDate, profileOf, notesToMap, notesToArray, toRecord, fromRecord, staffOrder, entriesOf, staffArrayFromMap, migrateStaffObj, defaultCoreState, normalizeLegacyStaff } from "./js/model.js?v=20261202c";
 /* Firebase の初期化・店舗の設定(js/firebase.js)、データの置き場所と読み書き・保存の本体(js/store.js)、ログインと読める範囲・権限の判定・メンバー表の同期(js/access.js)。?v= は各ファイルを変えるたびに新しくする */
 import { firebaseConfig, USE_EMULATOR, fbApp, db, DEFAULT_STORE_ID, STORE_ID, STORE_INFO, STORE_NAME, STORE_SHORT, auth, LOGIN_DOMAIN, codeToEmail } from "./js/firebase.js?v=20261202b";
-import { stateRef, historyRef, staffRootRef, staffRef, metaRef, codeIndexRef, BACKUP_KEEP_DAYS, backupRef, backupIndexRef, fetchServerCore, HISTORY_KEEP_DAYS, historyArchiveRef, archiveOldHistory, pruneBackups, deletedStaffRef, membersRef, seenRef, snapshotOrAbort, ensureDailyBackup, migrateCoreState, saveState } from "./js/store.js?v=20261202b";
-import { getLoginCode, memberRoleOf, determineAccess, resolveCurrentPersonName, currentStaffObj, evaluatorCandidates, assignedEvaluatorOf, activeEvaluatees, assigneesOf, evalStatus, EVAL_STATUS_LABEL, isCurrentUserAdmin, isPrivilegedUser, scheduleMembersSync } from "./js/access.js?v=20261202b";
+import { stateRef, historyRef, staffRootRef, staffRef, metaRef, codeIndexRef, BACKUP_KEEP_DAYS, backupRef, backupIndexRef, fetchServerCore, HISTORY_KEEP_DAYS, historyArchiveRef, archiveOldHistory, pruneBackups, deletedStaffRef, membersRef, seenRef, snapshotOrAbort, ensureDailyBackup, migrateCoreState, saveState } from "./js/store.js?v=20261202c";
+import { getLoginCode, memberRoleOf, determineAccess, resolveCurrentPersonName, currentStaffObj, evaluatorCandidates, assignedEvaluatorOf, activeEvaluatees, assigneesOf, evalStatus, EVAL_STATUS_LABEL, isCurrentUserAdmin, isPrivilegedUser, scheduleMembersSync } from "./js/access.js?v=20261202c";
 /* 画面の共通部品(エスケープ・トースト・確認の小窓・未保存の印など)。中身は js/ui.js */
-import { esc, safeColor, showToast, setSyncStatus, showModal, markDirty, clearDirty } from "./js/ui.js?v=20261202";
+import { esc, safeColor, showToast, setSyncStatus, showModal, markDirty, clearDirty } from "./js/ui.js?v=20261202b";
 /* 画面・保存・権限の判定で共有する、書き換えられる値(state など)の入れ物。appState.state のように読み書きする */
-import { appState } from "./js/app-state.js?v=20261202";
+import { appState } from "./js/app-state.js?v=20261202b";
 
 document.getElementById("login-store").textContent = `${STORE_NAME}:続けるにはログインが必要です`; // 同じページで複数の店舗を開くので、どの店舗かをログイン前に見せる
 
@@ -432,7 +432,6 @@ function openBulkLoginModal(){
 }
 
 /* ---------- 年度選択(ページ全体で共有) ---------- */
-let selectedYear = null;
 function renderYearPicker(){
   const box = document.createElement("div");
   box.style.cssText = "display:flex;align-items:center;gap:8px;white-space:nowrap;flex:none;";
@@ -442,8 +441,8 @@ function renderYearPicker(){
   box.appendChild(lbl);
   const sel = document.createElement("select");
   sel.style.cssText = "font-size:11.5px;padding:2px 6px;border-radius:6px;border:1px solid rgba(255,255,255,.3);background:#fff;color:var(--ink);white-space:nowrap;";
-  sel.innerHTML = appState.state.years.map(y=>`<option value="${y}" ${selectedYear===y?"selected":""}>${y}年度</option>`).join("");
-  sel.onchange = ()=>{ selectedYear = sel.value; render(); };
+  sel.innerHTML = appState.state.years.map(y=>`<option value="${y}" ${appState.selectedYear===y?"selected":""}>${y}年度</option>`).join("");
+  sel.onchange = ()=>{ appState.selectedYear = sel.value; render(); };
   box.appendChild(sel);
   const addBtn = document.createElement("button");
   const nextYear = String(Math.max(...appState.state.years.map(Number)) + 1);
@@ -454,7 +453,7 @@ function renderYearPicker(){
       if(!(await snapshotOrAbort(`${nextYear}年度への移行の前`))) return;
       appState.state.staff.forEach(st=>{ st.yearData[nextYear] = emptyPeriods(); });
       appState.state.years.push(nextYear);
-      selectedYear = nextYear;
+      appState.selectedYear = nextYear;
       saveState();
       render();
     }, {confirmLabel:"追加する"});
@@ -496,8 +495,8 @@ function renderTopRightContent(){
     yearRow.appendChild(yearLbl);
     const sel = document.createElement("select");
     sel.style.cssText = "flex:1;font-size:12.5px;padding:5px 6px;";
-    sel.innerHTML = appState.state.years.map(y=>`<option value="${y}" ${selectedYear===y?"selected":""}>${y}年度</option>`).join("");
-    sel.onchange = ()=> guardedNavigate(()=>{ selectedYear = sel.value; render(); }, ()=>{ sel.value = selectedYear; });
+    sel.innerHTML = appState.state.years.map(y=>`<option value="${y}" ${appState.selectedYear===y?"selected":""}>${y}年度</option>`).join("");
+    sel.onchange = ()=> guardedNavigate(()=>{ appState.selectedYear = sel.value; render(); }, ()=>{ sel.value = appState.selectedYear; });
     yearRow.appendChild(sel);
     panel.appendChild(yearRow);
 
@@ -512,7 +511,7 @@ function renderTopRightContent(){
           if(!(await snapshotOrAbort(`${nextYear}年度への移行の前`))) return;
           appState.state.staff.forEach(st=>{ st.yearData[nextYear] = emptyPeriods(); });
           appState.state.years.push(nextYear);
-          selectedYear = nextYear;
+          appState.selectedYear = nextYear;
           saveState();
           render();
         }, {confirmLabel:"追加する"});
@@ -587,10 +586,9 @@ function diffAndLog(staffObj, year, period, before, after){
 /* ============================== 未保存ガード ==============================
    評価入力・自己評価・マイページの目標で、保存していない変更がある状態で画面を離れようとしたら確認する。
    (editingFormは入力欄にフォーカスしただけでもONになるため、未保存の判定には別のフラグを使う) */
-let leaveGuard = null; // 今の画面の {save(), discard()}。各画面の描画時に設定される
 function guardedNavigate(go, onStay){
-  if(!appState.unsaved || !leaveGuard){ go(); return; }
-  const g = leaveGuard;
+  if(!appState.unsaved || !appState.leaveGuard){ go(); return; }
+  const g = appState.leaveGuard;
   showModal("保存していない変更があります。", async ()=>{
     const ok = await g.save();
     if(ok === false) return; // 保存できなかったら移動しない(入力を残したまま、保存失敗の案内を出す)
@@ -643,8 +641,8 @@ function renderViewSwitch(){
   box.style.display = canUseSelfView() ? "" : "none";
   if(!canUseSelfView()) return;
   const me = currentStaffObj();
-  const staffNews = Object.keys(resultNews(me, selectedYear)).length + unseenNotes(me).length;
-  const evalNews = (homePeriod ? selfNews(me, selectedYear, homePeriod).length : 0) + assigneeNoteNews(me).length;
+  const staffNews = Object.keys(resultNews(me, appState.selectedYear)).length + unseenNotes(me).length;
+  const evalNews = (appState.homePeriod ? selfNews(me, appState.selectedYear, appState.homePeriod).length : 0) + assigneeNoteNews(me).length;
   [{self:false, label:"評価者メニュー"}, {self:true, label:"自分の評価"}].forEach(o=>{
     const b = document.createElement("button");
     b.textContent = o.label;
@@ -653,15 +651,12 @@ function renderViewSwitch(){
     b.className = (usesAdminView() !== o.self) ? "active" : "";
     b.onclick = ()=>{
       if(b.classList.contains("active")) return;
-      guardedNavigate(()=>{ viewSelf = o.self; activeTab = "home"; topMenuOpen = false; render(); window.scrollTo(0,0); });
+      guardedNavigate(()=>{ viewSelf = o.self; appState.activeTab = "home"; topMenuOpen = false; render(); window.scrollTo(0,0); });
     };
     box.appendChild(b);
   });
 }
-let activeTab = "home";
-let homePeriod = null; // ホーム画面用(初回ロード時に自動設定)
 let dashboardFilter = "all";      // all | hall | kitchen
-let dashboardPeriod = null;       // 4月 | 7月 | 10月 | 1月 (初回ロード時に「直近で経過した時期」を自動設定)
 
 function renderTabs(){
   const nav = document.getElementById("tabs");
@@ -673,16 +668,16 @@ function renderTabs(){
   nav.classList.toggle("general-nav", !adminView);
   document.body.classList.toggle("has-bottom-nav", !adminView && displayMode==="mobile");
   setTimeout(refreshTabFollow, 0); // タブを描き終えてから、帯の高さを測り直す(管理者⇔自分の評価の切り替えで出す・出さないも変わる)
-  if(!tabsToUse.some(t=>t.id===activeTab)){
-    activeTab = tabsToUse[0].id;
+  if(!tabsToUse.some(t=>t.id===appState.activeTab)){
+    appState.activeTab = tabsToUse[0].id;
   }
   const badges = tabBadges(adminView);
   tabsToUse.forEach(t=>{
     const b = document.createElement("button");
     const bd = badges[t.id];
     b.innerHTML = `<span class="tl">${t.label}</span><span class="ts">${t.short || t.label}</span>` + (bd===true ? `<span class="nb-dot"></span>` : bd ? `<span class="nb-count">${bd>99?"99+":bd}</span>` : "");
-    b.className = (t.id===activeTab ? "active" : "") + (bd ? " has-badge" : "");
-    b.onclick = ()=> guardedNavigate(()=>{ appState.editingForm = false; topMenuOpen = false; activeTab = t.id; render(); });
+    b.className = (t.id===appState.activeTab ? "active" : "") + (bd ? " has-badge" : "");
+    b.onclick = ()=> guardedNavigate(()=>{ appState.editingForm = false; topMenuOpen = false; appState.activeTab = t.id; render(); });
     nav.appendChild(b);
   });
 }
@@ -777,15 +772,15 @@ function applyDefaultYearAndPeriod(){
       fiscalYear = shared.fiscalYear;
     }
   }
-  selectedYear = fiscalYear;
-  dashboardPeriod = period;
-  entrySelectedPeriod = period;
-  personalChartPeriod = period;
-  nineboxPeriod = period;
-  myPagePeriod = period;
-  mySelfPeriod = period;
-  goalTrainingPeriod = period;
-  homePeriod = period;
+  appState.selectedYear = fiscalYear;
+  appState.dashboardPeriod = period;
+  appState.entrySelectedPeriod = period;
+  appState.personalChartPeriod = period;
+  appState.nineboxPeriod = period;
+  appState.myPagePeriod = period;
+  appState.mySelfPeriod = period;
+  appState.goalTrainingPeriod = period;
+  appState.homePeriod = period;
 }
 
 /* ---------- パソコン/スマホ表示切り替え ---------- */
@@ -904,44 +899,44 @@ function requestRender(){
 function render(){
   typedSinceRender = false;
   pendingRender = false;
-  const viewKey = `${activeTab}|${selectedYear}`;
+  const viewKey = `${appState.activeTab}|${appState.selectedYear}`;
   const keepView = appState.firstLoadDone && lastRenderedView === viewKey ? captureViewState() : null;
   seenMarkedInRender = false;
   renderView();
   if(seenMarkedInRender) renderTabs(); // 画面を開いて既読にした分、タブの目印を付け直す
-  lastRenderedView = `${activeTab}|${selectedYear}`;
+  lastRenderedView = `${appState.activeTab}|${appState.selectedYear}`;
   if(keepView && lastRenderedView === viewKey) restoreViewState(keepView);
 }
 function renderView(){
   if(passwordGateBlocks()){ renderPasswordGate(); return; }
   applyDefaultYearAndPeriod();
   ensureSeenSubscription();
-  if(freshTab !== activeTab){ freshTab = activeTab; freshResults.clear(); freshNoteIds.clear(); }
+  if(freshTab !== appState.activeTab){ freshTab = appState.activeTab; freshResults.clear(); freshNoteIds.clear(); }
   renderTabs();
   const topSlot = document.getElementById("top-right-slot");
   topSlot.innerHTML = "";
   topSlot.appendChild(renderTopRightContent());
   const main = document.getElementById("main");
   main.innerHTML = "";
-  leaveGuard = null;
-  if(activeTab==="home"){ main.appendChild(usesAdminView() ? renderHomeAdmin() : renderHomeGeneral()); return; }
+  appState.leaveGuard = null;
+  if(appState.activeTab==="home"){ main.appendChild(usesAdminView() ? renderHomeAdmin() : renderHomeGeneral()); return; }
   if(!usesAdminView()){
-    if(activeTab==="myPage")         main.appendChild(renderMyPage());
-    else if(activeTab==="mySelfEval") main.appendChild(renderMySelfEval());
-    else if(activeTab==="myNotes")    main.appendChild(renderMyNotes());
-    else if(activeTab==="guideline")  main.appendChild(renderGuideline());
+    if(appState.activeTab==="myPage")         main.appendChild(renderMyPage());
+    else if(appState.activeTab==="mySelfEval") main.appendChild(renderMySelfEval());
+    else if(appState.activeTab==="myNotes")    main.appendChild(renderMyNotes());
+    else if(appState.activeTab==="guideline")  main.appendChild(renderGuideline());
     else main.appendChild(renderMyPage());
     return;
   }
-  if(activeTab==="dashboard")  main.appendChild(renderDashboard());
-  if(activeTab==="entry")      main.appendChild(renderEntry());
-  if(activeTab==="personal")   main.appendChild(renderPersonal());
-  if(activeTab==="goalTraining") main.appendChild(renderGoalTraining());
-  if(activeTab==="ninebox")    main.appendChild(renderNinebox());
-  if(activeTab==="shifts")     main.appendChild(renderShifts());
-  if(activeTab==="staffAdmin") main.appendChild(renderStaffAdmin());
-  if(activeTab==="guideline")  main.appendChild(renderGuideline());
-  if(activeTab==="history")    main.appendChild(renderHistory());
+  if(appState.activeTab==="dashboard")  main.appendChild(renderDashboard());
+  if(appState.activeTab==="entry")      main.appendChild(renderEntry());
+  if(appState.activeTab==="personal")   main.appendChild(renderPersonal());
+  if(appState.activeTab==="goalTraining") main.appendChild(renderGoalTraining());
+  if(appState.activeTab==="ninebox")    main.appendChild(renderNinebox());
+  if(appState.activeTab==="shifts")     main.appendChild(renderShifts());
+  if(appState.activeTab==="staffAdmin") main.appendChild(renderStaffAdmin());
+  if(appState.activeTab==="guideline")  main.appendChild(renderGuideline());
+  if(appState.activeTab==="history")    main.appendChild(renderHistory());
 }
 
 /* ---------- ATS評価ダッシュボード ---------- */
@@ -964,7 +959,7 @@ function downloadCSV(filename, rows){
 function renderDashboard(){
   // 選択中の年度のデータを持たないスタッフがいた場合の保険(通常は発生しない想定だが、
   // 万一データが欠けていた場合にクラッシュせず自動補完する)
-  appState.state.staff.forEach(st=>{ if(!st.yearData[selectedYear]) st.yearData[selectedYear] = emptyPeriods(); });
+  appState.state.staff.forEach(st=>{ if(!st.yearData[appState.selectedYear]) st.yearData[appState.selectedYear] = emptyPeriods(); });
 
   const wrap = document.createElement("div");
   const titleRow = document.createElement("div");
@@ -972,7 +967,7 @@ function renderDashboard(){
   const h = document.createElement("h2");
   h.className = "title";
   h.style.marginBottom = "0";
-  h.textContent = `ATS評価-全体(${selectedYear}年度)`;
+  h.textContent = `ATS評価-全体(${appState.selectedYear}年度)`;
   titleRow.appendChild(h);
 
   const filterRow = document.createElement("div");
@@ -998,7 +993,7 @@ function renderDashboard(){
   filterRow.appendChild(filterBtns);
   wrap.appendChild(titleRow);
   wrap.appendChild(filterRow);
-  const periodRow = renderPeriodButtons(dashboardPeriod, (p)=>{ dashboardPeriod = p; render(); });
+  const periodRow = renderPeriodButtons(appState.dashboardPeriod, (p)=>{ appState.dashboardPeriod = p; render(); });
   wrap.appendChild(periodRow);
 
   const card = document.createElement("div");
@@ -1065,8 +1060,8 @@ function renderDashboard(){
   );
   const sorted = [...filtered].sort((a,b)=>{
     let va, vb;
-    const aPeriod = a.yearData[selectedYear][dashboardPeriod];
-    const bPeriod = b.yearData[selectedYear][dashboardPeriod];
+    const aPeriod = a.yearData[appState.selectedYear][appState.dashboardPeriod];
+    const bPeriod = b.yearData[appState.selectedYear][appState.dashboardPeriod];
     const aScores = aPeriod.scores;
     const bScores = bPeriod.scores;
     if(s.col==="code"){ va = Number(a.code); vb = Number(b.code); }
@@ -1076,7 +1071,7 @@ function renderDashboard(){
     else if(s.col==="evaluator"){ va = aPeriod.evaluator || ""; vb = bPeriod.evaluator || ""; }
     else if(s.col==="tenure"){ va = a.hireDate || "9999"; vb = b.hireDate || "9999"; }
     else if(s.col==="bonus"){ va = aPeriod.bonus ?? 0; vb = bPeriod.bonus ?? 0; }
-    else if(s.col==="status"){ const o={todo:0,doing:1,done:2,skip:3}; va = o[evalStatus(a, selectedYear, dashboardPeriod)]; vb = o[evalStatus(b, selectedYear, dashboardPeriod)]; }
+    else if(s.col==="status"){ const o={todo:0,doing:1,done:2,skip:3}; va = o[evalStatus(a, appState.selectedYear, appState.dashboardPeriod)]; vb = o[evalStatus(b, appState.selectedYear, appState.dashboardPeriod)]; }
     else if(s.col==="total"){ va = totalScore(aPeriod); vb = totalScore(bPeriod); }
     else if(s.col==="self"){ va = aPeriod.selfSubmitted ? "1" : "0"; vb = bPeriod.selfSubmitted ? "1" : "0"; }
     else { va = aScores[s.col] ?? 0; vb = bScores[s.col] ?? 0; }
@@ -1097,9 +1092,9 @@ function renderDashboard(){
     const header = ["氏名","状態","自己評価","合計点数","加点", ...ALL_ITEMS.map(it=>it.name), "社員CD","雇用区分","所属","勤続","評価者"];
     const rows = [header];
     sorted.forEach(st=>{
-      const period = st.yearData[selectedYear][dashboardPeriod];
+      const period = st.yearData[appState.selectedYear][appState.dashboardPeriod];
       rows.push([
-        st.name, EVAL_STATUS_LABEL[evalStatus(st, selectedYear, dashboardPeriod)], period.selfSubmitted ? "提出済み" : "未提出", formatTotal(period), period.bonus ?? 0,
+        st.name, EVAL_STATUS_LABEL[evalStatus(st, appState.selectedYear, appState.dashboardPeriod)], period.selfSubmitted ? "提出済み" : "未提出", formatTotal(period), period.bonus ?? 0,
         ...ALL_ITEMS.map(it=>{
           const v = period.scores[it.name] ?? 0;
           return hq ? (v >= starAt(it.max) ? 1 : 0) : v;
@@ -1107,10 +1102,10 @@ function renderDashboard(){
         st.code, st.employType, st.affiliation, computeTenureText(st.hireDate), period.evaluator || "",
       ]);
     });
-    downloadCSV(`ATS評価_${hq ? "本部提出形式" : "既存点数形式"}_${selectedYear}年度_${periodName(dashboardPeriod)}.csv`, rows);
+    downloadCSV(`ATS評価_${hq ? "本部提出形式" : "既存点数形式"}_${appState.selectedYear}年度_${periodName(appState.dashboardPeriod)}.csv`, rows);
   };
   exportBtn.onclick = ()=> showChoiceModal(
-    `${selectedYear}年度 ${periodName(dashboardPeriod)}の一覧(今の絞り込みと並び順)を、どちらの形式で出しますか?\n\n・既存点数形式:点数をそのまま出します\n・本部提出形式:★が付く点数を1、それ以外を0で出します`,
+    `${appState.selectedYear}年度 ${periodName(appState.dashboardPeriod)}の一覧(今の絞り込みと並び順)を、どちらの形式で出しますか?\n\n・既存点数形式:点数をそのまま出します\n・本部提出形式:★が付く点数を1、それ以外を0で出します`,
     [
       {label:"既存点数形式でエクスポート", onClick: ()=> exportCSV(false)},
       {label:"本部提出形式でエクスポート", onClick: ()=> exportCSV(true)},
@@ -1122,10 +1117,10 @@ function renderDashboard(){
   const tbody = document.createElement("tbody");
   const affClass = (aff)=> aff==="ホール" ? "hall" : aff==="キッチン" ? "kitchen" : "both";
   sorted.forEach(st=>{
-    const period = st.yearData[selectedYear][dashboardPeriod];
+    const period = st.yearData[appState.selectedYear][appState.dashboardPeriod];
     const scores = period.scores;
     const tr = document.createElement("tr");
-    const stt = evalStatus(st, selectedYear, dashboardPeriod);
+    const stt = evalStatus(st, appState.selectedYear, appState.dashboardPeriod);
     tr.innerHTML = `
       <td class="name-col sm-sticky">${esc(st.name)}</td>
       <td><span class="st-chip ${stt}">${EVAL_STATUS_LABEL[stt]}</span></td>
@@ -1149,7 +1144,7 @@ function renderDashboard(){
     nameTd.title = "評価入力を開く";
     nameTd.onclick = ()=>{
       if(!isCurrentUserAdmin() && st.name === appState.currentPersonName){ showToast("自分自身の評価は入力できません"); return; }
-      guardedNavigate(()=> openEntryFor(st.id, dashboardPeriod));
+      guardedNavigate(()=> openEntryFor(st.id, appState.dashboardPeriod));
     };
     tbody.appendChild(tr);
   });
@@ -1170,7 +1165,7 @@ function renderDashboard(){
   const bulkRow = document.createElement("div");
   bulkRow.style.cssText = "margin-top:14px;padding-top:14px;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;";
   // 一括確定の対象は「入力済み・未確定」の人だけ。未入力の人を確定すると0点のままロックされてしまうため除外する
-  const statusOf = st => evalStatus(st, selectedYear, dashboardPeriod);
+  const statusOf = st => evalStatus(st, appState.selectedYear, appState.dashboardPeriod);
   const readyToConfirm = filtered.filter(st => statusOf(st)==="doing");
   const notEntered = filtered.filter(st => statusOf(st)==="todo");
   const unconfirmedCount = readyToConfirm.length;
@@ -1184,14 +1179,14 @@ function renderDashboard(){
     bulkBtn.style.background = "var(--charcoal)";
     bulkBtn.textContent = `入力済みの${unconfirmedCount}名を一括確定`;
     bulkBtn.onclick = ()=>{
-      showModal(`入力済みで未確定の${unconfirmedCount}名を、${selectedYear}年度 ${periodFull(dashboardPeriod)}として確定します。${notEntered.length ? `\n未入力の${notEntered.length}名は確定されません。` : ""}よろしいですか?`, async ()=>{
-        if(!(await snapshotOrAbort(`一括確定の前(${selectedYear}年度 ${periodName(dashboardPeriod)})`))) return;
+      showModal(`入力済みで未確定の${unconfirmedCount}名を、${appState.selectedYear}年度 ${periodFull(appState.dashboardPeriod)}として確定します。${notEntered.length ? `\n未入力の${notEntered.length}名は確定されません。` : ""}よろしいですか?`, async ()=>{
+        if(!(await snapshotOrAbort(`一括確定の前(${appState.selectedYear}年度 ${periodName(appState.dashboardPeriod)})`))) return;
         readyToConfirm.forEach(st=>{
-          const pd = st.yearData[selectedYear][dashboardPeriod];
+          const pd = st.yearData[appState.selectedYear][appState.dashboardPeriod];
           if(!pd.confirmed){
             const before = clonePeriod(pd);
             pd.confirmed = true;
-            diffAndLog(st, selectedYear, dashboardPeriod, before, pd);
+            diffAndLog(st, appState.selectedYear, appState.dashboardPeriod, before, pd);
           }
         });
         saveState();
@@ -1208,13 +1203,13 @@ function renderDashboard(){
     unBtn.textContent = `確定済みの${confirmedList.length}名の確定を解除`;
     unBtn.onclick = ()=>{
       showModal(`表示中の確定済み${confirmedList.length}名の確定を解除し、編集できる状態に戻します(点数はそのまま残ります)。よろしいですか?`, async ()=>{
-        if(!(await snapshotOrAbort(`確定の一括解除の前(${selectedYear}年度 ${periodName(dashboardPeriod)})`))) return;
+        if(!(await snapshotOrAbort(`確定の一括解除の前(${appState.selectedYear}年度 ${periodName(appState.dashboardPeriod)})`))) return;
         confirmedList.forEach(st=>{
-          const pd = st.yearData[selectedYear][dashboardPeriod];
+          const pd = st.yearData[appState.selectedYear][appState.dashboardPeriod];
           if(pd.confirmed){
             const before = clonePeriod(pd);
             pd.confirmed = false;
-            diffAndLog(st, selectedYear, dashboardPeriod, before, pd);
+            diffAndLog(st, appState.selectedYear, appState.dashboardPeriod, before, pd);
           }
         });
         saveState();
@@ -1230,7 +1225,6 @@ function renderDashboard(){
 }
 
 /* ---------- ATS評価入力(紙の評価票と同じ表レイアウト・4期間分の履歴を保持) ---------- */
-let entrySelectedId = null;
 let entryAdvanced = false; // 「保存して次へ」「確定」で次の人へ移った直後の1回の描画だけ true(送り込みの動きを付ける)
 let editingStaffId = null; // スタッフマスタでの編集中スタッフID(再描画をまたいで保持する必要があるためトップレベル)
 /* 名前で絞り込める検索欄。プルダウンだと人数が多い時に探しづらいための代替。
@@ -1287,15 +1281,7 @@ function buildStaffSearchInput(visibleStaff, selectedId, onSelect){
   input.onblur = ()=>{ setTimeout(()=>{ panel.style.display = "none"; }, 120); };
   return box;
 }
-let entryShowInactive = false;
-let entrySelectedPeriod = null; // 初回ロード時に自動設定
-let personalChartPeriod = null; // ATS評価-個人のレーダーチャート用(初回ロード時に自動設定)
-let nineboxPeriod = null; // 9BOXマップ用(初回ロード時に自動設定)
-let myPagePeriod = null;  // マイページ用(初回ロード時に自動設定)
-let mySelfPeriod = null;  // 自己評価・目標設定用(初回ロード時に自動設定)
-let mySelfStep = 0;       // 自己評価の今の手順(CATEGORIES の番号)。評価時期を変えたり、ホーム・マイページから入ったときは最初に戻す
 let mySelfStepDir = 0;    // 手順を移った直後の1回の描画だけ 1(次へ)/-1(戻る)。送り込む向きに使う
-let goalTrainingPeriod = null; // 目標・教育タブ用(初回ロード時に自動設定)
 let nineboxFilter = "all"; // all | hall | kitchen
 const CAT_CLASS = {kitchen:"cat-kitchen", hall:"cat-hall", special:"cat-special", shift:"cat-shift", attitude:"cat-attitude"};
 const editSnapshots = {}; // key: `${staffId}:${period}` -> 直近保存時点のperiodDataのコピー(履歴の差分計算用)
@@ -1333,60 +1319,60 @@ function renderEntry(){
   const pickerRow = document.createElement("div");
   pickerRow.style.cssText = "display:flex;gap:10px;align-items:center;";
   const STATUS_LABEL = {active:"", leave:"(休職)", resigned:"(退職)"};
-  const visibleStaff = appState.state.staff.filter(s => s.isEvaluatee && (entryShowInactive || s.status==="active")
+  const visibleStaff = appState.state.staff.filter(s => s.isEvaluatee && (appState.entryShowInactive || s.status==="active")
     && (isCurrentUserAdmin() || s.name !== appState.currentPersonName)); // 管理者以外は自分自身の評価を入力できない
-  if(!entrySelectedId || !visibleStaff.some(s=>s.id===entrySelectedId)) entrySelectedId = visibleStaff[0]?.id;
-  pickerRow.appendChild(buildStaffSearchInput(visibleStaff, entrySelectedId, (id)=> guardedNavigate(()=>{ entrySelectedId = id; render(); }, ()=> render())));
+  if(!appState.entrySelectedId || !visibleStaff.some(s=>s.id===appState.entrySelectedId)) appState.entrySelectedId = visibleStaff[0]?.id;
+  pickerRow.appendChild(buildStaffSearchInput(visibleStaff, appState.entrySelectedId, (id)=> guardedNavigate(()=>{ appState.entrySelectedId = id; render(); }, ()=> render())));
   const inactiveLabel = document.createElement("label");
   inactiveLabel.style.cssText = "display:flex;align-items:center;gap:5px;font-size:12px;color:var(--muted);font-weight:700;white-space:nowrap;";
   const inactiveCheck = document.createElement("input");
   inactiveCheck.type = "checkbox";
-  inactiveCheck.checked = entryShowInactive;
-  inactiveCheck.onchange = ()=>{ entryShowInactive = inactiveCheck.checked; render(); };
+  inactiveCheck.checked = appState.entryShowInactive;
+  inactiveCheck.onchange = ()=>{ appState.entryShowInactive = inactiveCheck.checked; render(); };
   inactiveLabel.appendChild(inactiveCheck);
   inactiveLabel.appendChild(document.createTextNode("休職・退職者も表示"));
   pickerRow.appendChild(inactiveLabel);
   picker.appendChild(pickerRow);
   card.appendChild(picker);
 
-  const staffObj = appState.state.staff.find(s=>s.id===entrySelectedId);
+  const staffObj = appState.state.staff.find(s=>s.id===appState.entrySelectedId);
   if(!staffObj){ wrap.appendChild(card); return wrap; }
-  if(!staffObj.yearData[selectedYear]) staffObj.yearData[selectedYear] = emptyPeriods();
-  const periodData = staffObj.yearData[selectedYear][entrySelectedPeriod];
-  const key = snapKey(staffObj.id, selectedYear+entrySelectedPeriod);
+  if(!staffObj.yearData[appState.selectedYear]) staffObj.yearData[appState.selectedYear] = emptyPeriods();
+  const periodData = staffObj.yearData[appState.selectedYear][appState.entrySelectedPeriod];
+  const key = snapKey(staffObj.id, appState.selectedYear+appState.entrySelectedPeriod);
   if(!editSnapshots[key]){
-    editSnapshots[key] = serverPeriod(staffObj.id, selectedYear, entrySelectedPeriod) || clonePeriod(periodData);
-    editSnapshotMeta[key] = {staffId: staffObj.id, year: selectedYear, period: entrySelectedPeriod};
+    editSnapshots[key] = serverPeriod(staffObj.id, appState.selectedYear, appState.entrySelectedPeriod) || clonePeriod(periodData);
+    editSnapshotMeta[key] = {staffId: staffObj.id, year: appState.selectedYear, period: appState.entrySelectedPeriod};
   }
   const locked = !!periodData.confirmed;
-  leaveGuard = {
+  appState.leaveGuard = {
     save: ()=>{
       periodData.saved = true;
-      diffAndLog(staffObj, selectedYear, entrySelectedPeriod, editSnapshots[key], periodData);
+      diffAndLog(staffObj, appState.selectedYear, appState.entrySelectedPeriod, editSnapshots[key], periodData);
       editSnapshots[key] = clonePeriod(periodData);
       return saveState();
     },
     discard: ()=>{
-      const snap = serverPeriod(staffObj.id, selectedYear, entrySelectedPeriod) || clonePeriod(editSnapshots[key]);
+      const snap = serverPeriod(staffObj.id, appState.selectedYear, appState.entrySelectedPeriod) || clonePeriod(editSnapshots[key]);
       Object.keys(periodData).forEach(k=> delete periodData[k]);
       Object.assign(periodData, snap);
     },
   };
 
   // 評価時期ボタン + 前回の評価を反映ボタン(同じ行の右側・年度をまたいでも1月→翌年度4月で繋がる)
-  const periodIdx = PERIODS.indexOf(entrySelectedPeriod);
-  const yearIdx = appState.state.years.indexOf(selectedYear);
+  const periodIdx = PERIODS.indexOf(appState.entrySelectedPeriod);
+  const yearIdx = appState.state.years.indexOf(appState.selectedYear);
   let prevRef = null;
-  if(periodIdx > 0){ prevRef = { year: selectedYear, period: PERIODS[periodIdx-1] }; }
+  if(periodIdx > 0){ prevRef = { year: appState.selectedYear, period: PERIODS[periodIdx-1] }; }
   else if(yearIdx > 0){ prevRef = { year: appState.state.years[yearIdx-1], period: PERIODS[PERIODS.length-1] }; }
-  const periodRow = renderPeriodButtons(entrySelectedPeriod, (p)=> guardedNavigate(()=>{ entrySelectedPeriod = p; render(); }));
+  const periodRow = renderPeriodButtons(appState.entrySelectedPeriod, (p)=> guardedNavigate(()=>{ appState.entrySelectedPeriod = p; render(); }));
   if(prevRef && !locked && staffObj.yearData[prevRef.year]){
     const copyBtn = document.createElement("button");
-    const prevLabel = prevRef.year===selectedYear ? periodName(prevRef.period) : `${prevRef.year}年度${periodName(prevRef.period)}`;
+    const prevLabel = prevRef.year===appState.selectedYear ? periodName(prevRef.period) : `${prevRef.year}年度${periodName(prevRef.period)}`;
     copyBtn.textContent = `前回(${prevLabel})の点数を反映`;
     copyBtn.style.cssText = "margin-left:auto;background:#fff;border:1px solid var(--ember);color:var(--ember-dark);border-radius:20px;padding:6px 16px;font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit;";
     copyBtn.onclick = ()=>{
-      showModal(`${periodName(entrySelectedPeriod)}のスコア・加点を、${prevLabel}の内容で上書きします(コメントは反映されません)。よろしいですか?`, ()=>{
+      showModal(`${periodName(appState.entrySelectedPeriod)}のスコア・加点を、${prevLabel}の内容で上書きします(コメントは反映されません)。よろしいですか?`, ()=>{
         markDirty();
         const prev = staffObj.yearData[prevRef.year][prevRef.period];
         periodData.scores = JSON.parse(JSON.stringify(prev.scores));
@@ -1401,7 +1387,7 @@ function renderEntry(){
   if(locked){
     const banner = document.createElement("div");
     banner.style.cssText = "background:var(--green-bg);color:var(--green);border-radius:8px;padding:10px 14px;font-size:13px;font-weight:700;margin-bottom:14px;";
-    banner.textContent = `${selectedYear}年度 ${periodName(entrySelectedPeriod)}は確定済みです。編集するには右の「編集」ボタンを押してください。`;
+    banner.textContent = `${appState.selectedYear}年度 ${periodName(appState.entrySelectedPeriod)}は確定済みです。編集するには右の「編集」ボタンを押してください。`;
     card.appendChild(banner);
   }
 
@@ -1410,20 +1396,20 @@ function renderEntry(){
   meta.innerHTML = `
     <span>社員CD: <strong>${esc(staffObj.code)}</strong></span>
     <span>雇用区分: <strong>${esc(staffObj.employType)}</strong></span>
-    <span>評価時期: <strong>${selectedYear}年度 ${periodFull(entrySelectedPeriod)}</strong></span>
+    <span>評価時期: <strong>${appState.selectedYear}年度 ${periodFull(appState.entrySelectedPeriod)}</strong></span>
     <span>本人の自己評価: <span class="self-chip${periodData.selfSubmitted?" on":""}">${periodData.selfSubmitted ? "提出済み" : "未提出"}</span></span>
   `;
   card.appendChild(meta);
   const meNow = currentStaffObj();
   if(meNow && periodData.selfSubmitted && assignedEvaluatorOf(staffObj)?.id === meNow.id){
-    markSeen("selfs", seenKey(selectedYear, entrySelectedPeriod, staffObj.id), selfPrint(periodData));
+    markSeen("selfs", seenKey(appState.selectedYear, appState.entrySelectedPeriod, staffObj.id), selfPrint(periodData));
   }
 
   const evaluatorRow = document.createElement("div");
   evaluatorRow.style.cssText = "width:100%;margin-bottom:16px;display:flex;align-items:flex-end;gap:10px;justify-content:space-between;flex-wrap:wrap;";
   const evaluatorBox = document.createElement("div");
   evaluatorBox.style.cssText = "flex:0 1 320px;min-width:220px;";
-  evaluatorBox.innerHTML = `<label>評価者(${periodName(entrySelectedPeriod)})</label>`;
+  evaluatorBox.innerHTML = `<label>評価者(${periodName(appState.entrySelectedPeriod)})</label>`;
   const evaluatorSelect = document.createElement("select");
   evaluatorSelect.disabled = locked;
   const evaluatorNames = appState.state.staff.filter(s=>(s.isEvaluator || s.isAdmin) && s.id!==staffObj.id).map(s=>s.name); // 対象者本人は自己評価防止のため除外
@@ -1449,7 +1435,7 @@ function renderEntry(){
         appState.editingForm = false;
         const before = clonePeriod(periodData);
         periodData.confirmed = false;
-        diffAndLog(staffObj, selectedYear, entrySelectedPeriod, before, periodData);
+        diffAndLog(staffObj, appState.selectedYear, appState.entrySelectedPeriod, before, periodData);
         editSnapshots[key] = clonePeriod(periodData);
         saveState();
         render();
@@ -1477,8 +1463,8 @@ function renderEntry(){
   };
   exemptRow.appendChild(exemptCheck);
   exemptRow.appendChild(document.createTextNode(periodData.exemptAuto
-    ? `${periodName(entrySelectedPeriod)}は入社(${staffObj.hireDate})より前の期間のため、自動で評価対象外です`
-    : `${periodName(entrySelectedPeriod)}は評価対象外にする(入社間もない等)`));
+    ? `${periodName(appState.entrySelectedPeriod)}は入社(${staffObj.hireDate})より前の期間のため、自動で評価対象外です`
+    : `${periodName(appState.entrySelectedPeriod)}は評価対象外にする(入社間もない等)`));
   card.appendChild(exemptRow);
   if(periodData.exempt){
     const exemptBanner = document.createElement("div");
@@ -1528,7 +1514,7 @@ function renderEntry(){
   const commentBlock = document.createElement("div");
   commentBlock.style.marginTop = "18px";
   const commentHead = document.createElement("label");
-  commentHead.textContent = `コメント(自由記述・${periodName(entrySelectedPeriod)})`;
+  commentHead.textContent = `コメント(自由記述・${periodName(appState.entrySelectedPeriod)})`;
   commentBlock.appendChild(commentHead);
   const commentArea = document.createElement("textarea");
   commentArea.placeholder = "所感・特記事項など";
@@ -1541,9 +1527,9 @@ function renderEntry(){
   const goalBlock = document.createElement("div");
   goalBlock.style.marginTop = "18px";
   const goalHead = document.createElement("label");
-  const nextRefForEntry = advancePeriod(selectedYear, entrySelectedPeriod);
-  const nextLabelForEntry = (nextRefForEntry.period===entrySelectedPeriod && nextRefForEntry.fiscalYear===selectedYear)
-    ? "次回" : periodLabel(nextRefForEntry, selectedYear);
+  const nextRefForEntry = advancePeriod(appState.selectedYear, appState.entrySelectedPeriod);
+  const nextLabelForEntry = (nextRefForEntry.period===appState.entrySelectedPeriod && nextRefForEntry.fiscalYear===appState.selectedYear)
+    ? "次回" : periodLabel(nextRefForEntry, appState.selectedYear);
   goalHead.textContent = `${nextLabelForEntry}までの目標設定(本人のマイページに表示されます)`;
   goalBlock.appendChild(goalHead);
   const goalArea = document.createElement("textarea");
@@ -1569,7 +1555,7 @@ function renderEntry(){
     saveBtn.onclick = ()=>{
       clearDirty();
       periodData.saved = true;
-      diffAndLog(staffObj, selectedYear, entrySelectedPeriod, editSnapshots[key], periodData);
+      diffAndLog(staffObj, appState.selectedYear, appState.entrySelectedPeriod, editSnapshots[key], periodData);
       editSnapshots[key] = clonePeriod(periodData);
       saveState();
     };
@@ -1577,20 +1563,20 @@ function renderEntry(){
     confirmBtn.className = "primary";
     confirmBtn.textContent = "確定";
     confirmBtn.onclick = ()=>{
-      showModal(`${staffObj.name}さんの${selectedYear}年度 ${periodName(entrySelectedPeriod)}を確定します。確定後は「編集」ボタンを押さないと内容を変更できなくなります。`, ()=>{
+      showModal(`${staffObj.name}さんの${appState.selectedYear}年度 ${periodName(appState.entrySelectedPeriod)}を確定します。確定後は「編集」ボタンを押さないと内容を変更できなくなります。`, ()=>{
         clearDirty();
         const before = clonePeriod(periodData);
         periodData.confirmed = true;
         periodData.saved = true;
-        diffAndLog(staffObj, selectedYear, entrySelectedPeriod, before, periodData);
+        diffAndLog(staffObj, appState.selectedYear, appState.entrySelectedPeriod, before, periodData);
         editSnapshots[key] = clonePeriod(periodData);
         const saving = saveState();
         // 確定したら、一覧の次の「入力中(未確定)」の人へ進む。以前はその場に残るので、毎回一覧から次の人を探していた。
         // 未入力の人は確定すると0点のまま固まるので(一括確定と同じ考え方)、飛ばす
-        const idx = visibleStaff.findIndex(s=>s.id===entrySelectedId);
+        const idx = visibleStaff.findIndex(s=>s.id===appState.entrySelectedId);
         const nextDoing = [...visibleStaff.slice(idx+1), ...visibleStaff.slice(0, Math.max(idx, 0))]
-          .find(s=> evalStatus(s, selectedYear, entrySelectedPeriod) === "doing");
-        if(nextDoing){ entrySelectedId = nextDoing.id; entryAdvanced = true; }
+          .find(s=> evalStatus(s, appState.selectedYear, appState.entrySelectedPeriod) === "doing");
+        if(nextDoing){ appState.entrySelectedId = nextDoing.id; entryAdvanced = true; }
         // 保存が終わると「保存しました」が出るので、そのあとに上書きして、どこへ進んだかを知らせる(保存に失敗したときは失敗の案内を優先)
         saving.then(ok=>{ if(ok) showToast(nextDoing ? `確定しました。次は${nextDoing.name}さんです` : "確定しました。入力中の人はほかにいません"); });
         render();
@@ -1604,26 +1590,26 @@ function renderEntry(){
     saveNextBtn.onclick = ()=>{
       clearDirty();
       periodData.saved = true;
-      diffAndLog(staffObj, selectedYear, entrySelectedPeriod, editSnapshots[key], periodData);
+      diffAndLog(staffObj, appState.selectedYear, appState.entrySelectedPeriod, editSnapshots[key], periodData);
       editSnapshots[key] = clonePeriod(periodData);
       const saving = saveState();
-      const prevId = entrySelectedId;
+      const prevId = appState.entrySelectedId;
       // 自分の担当者を評価中なら、担当のうち次の未確定の人へ。それ以外は一覧の次の人へ
       const me = currentStaffObj();
       const mine = me ? assigneesOf(me.id) : [];
-      const myIdx = mine.findIndex(s=>s.id===entrySelectedId);
+      const myIdx = mine.findIndex(s=>s.id===appState.entrySelectedId);
       const nextMine = myIdx===-1 ? null
-        : [...mine.slice(myIdx+1), ...mine.slice(0,myIdx)].find(s=>["todo","doing"].includes(evalStatus(s, selectedYear, entrySelectedPeriod)));
+        : [...mine.slice(myIdx+1), ...mine.slice(0,myIdx)].find(s=>["todo","doing"].includes(evalStatus(s, appState.selectedYear, appState.entrySelectedPeriod)));
       if(nextMine){
-        entrySelectedId = nextMine.id;
+        appState.entrySelectedId = nextMine.id;
       } else {
-        const idx = visibleStaff.findIndex(s=>s.id===entrySelectedId);
-        if(idx !== -1 && idx < visibleStaff.length-1) entrySelectedId = visibleStaff[idx+1].id;
+        const idx = visibleStaff.findIndex(s=>s.id===appState.entrySelectedId);
+        if(idx !== -1 && idx < visibleStaff.length-1) appState.entrySelectedId = visibleStaff[idx+1].id;
       }
-      if(entrySelectedId !== prevId){
+      if(appState.entrySelectedId !== prevId){
         entryAdvanced = true;
         // 画面の下で押すと名前欄が見えないので、上に出る案内でも次の人を知らせる(確定と同じく、保存の案内のあとに上書きする)
-        const nextName = appState.state.staff.find(s=>s.id===entrySelectedId)?.name;
+        const nextName = appState.state.staff.find(s=>s.id===appState.entrySelectedId)?.name;
         saving.then(ok=>{ if(ok && nextName) showToast(`保存しました。次は${nextName}さんです`); });
       }
       render();
@@ -1925,7 +1911,7 @@ function renderPersonal(){
   const wrap = document.createElement("div");
   const h = document.createElement("h2");
   h.className = "title";
-  h.textContent = `ATS評価-個人(${selectedYear}年度)`;
+  h.textContent = `ATS評価-個人(${appState.selectedYear}年度)`;
   wrap.appendChild(h);
 
   const card = document.createElement("div");
@@ -1936,9 +1922,9 @@ function renderPersonal(){
   const pickerRow = document.createElement("div");
   pickerRow.style.cssText = "display:flex;gap:10px;align-items:center;";
   const STATUS_LABEL = {active:"", leave:"(休職)", resigned:"(退職)"};
-  const visibleStaff = appState.state.staff.filter(s => s.isEvaluatee && (entryShowInactive || s.status==="active"));
-  if(!entrySelectedId || !visibleStaff.some(s=>s.id===entrySelectedId)) entrySelectedId = visibleStaff[0]?.id;
-  pickerRow.appendChild(buildStaffSearchInput(visibleStaff, entrySelectedId, (id)=>{ entrySelectedId = id; render(); }));
+  const visibleStaff = appState.state.staff.filter(s => s.isEvaluatee && (appState.entryShowInactive || s.status==="active"));
+  if(!appState.entrySelectedId || !visibleStaff.some(s=>s.id===appState.entrySelectedId)) appState.entrySelectedId = visibleStaff[0]?.id;
+  pickerRow.appendChild(buildStaffSearchInput(visibleStaff, appState.entrySelectedId, (id)=>{ appState.entrySelectedId = id; render(); }));
   const printBtn = document.createElement("button");
   printBtn.className = "ghost";
   printBtn.textContent = "印刷 / PDF保存";
@@ -1949,9 +1935,9 @@ function renderPersonal(){
   card.appendChild(picker);
   wrap.appendChild(card);
 
-  const staffObj = appState.state.staff.find(s=>s.id===entrySelectedId);
+  const staffObj = appState.state.staff.find(s=>s.id===appState.entrySelectedId);
   if(!staffObj){ return wrap; }
-  if(!staffObj.yearData[selectedYear]) staffObj.yearData[selectedYear] = emptyPeriods();
+  if(!staffObj.yearData[appState.selectedYear]) staffObj.yearData[appState.selectedYear] = emptyPeriods();
 
   const reportCard = document.createElement("div");
   reportCard.className = "card";
@@ -1993,7 +1979,7 @@ function renderPersonal(){
       nameTd.textContent = it.name;
       tr.appendChild(nameTd);
       PERIODS.forEach(p=>{
-        const pd = staffObj.yearData[selectedYear][p];
+        const pd = staffObj.yearData[appState.selectedYear][p];
         const v = pd.scores[it.name] ?? 0;
         const cls = scoreClass(v, it.max);
         const td = document.createElement("td");
@@ -2015,7 +2001,7 @@ function renderPersonal(){
   summaryRows.forEach(row=>{
     const tr = document.createElement("tr");
     tr.innerHTML = `<td colspan="2" style="background:var(--cream);font-weight:800;text-align:left;padding-left:12px;">${row.label}</td>` +
-      PERIODS.map(p=>`<td>${row.render(staffObj.yearData[selectedYear][p])}</td>`).join("");
+      PERIODS.map(p=>`<td>${row.render(staffObj.yearData[appState.selectedYear][p])}</td>`).join("");
     tbody.appendChild(tr);
   });
 
@@ -2026,7 +2012,7 @@ function renderPersonal(){
   const commentWrap = document.createElement("div");
   commentWrap.style.cssText = "margin-top:18px;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;";
   PERIODS.forEach(p=>{
-    const pd = staffObj.yearData[selectedYear][p];
+    const pd = staffObj.yearData[appState.selectedYear][p];
     const box = document.createElement("div");
     box.style.cssText = "background:var(--cream);border:1px solid var(--line);border-radius:8px;padding:10px 12px;";
     box.innerHTML = `<div style="font-size:11.5px;font-weight:800;color:var(--muted);margin-bottom:4px;">${periodName(p)}のコメント</div><div style="font-size:13px;white-space:pre-wrap;">${pd.comment ? esc(pd.comment) : '<span style="color:var(--muted);">(なし)</span>'}</div>`;
@@ -2050,8 +2036,8 @@ function renderPersonal(){
   lineTitle.style.cssText = "font-size:12.5px;font-weight:700;color:var(--muted);margin-bottom:8px;";
   lineTitle.textContent = "合計点数の推移(実線:本人 ・ 点線:店舗平均)";
   lineBox.appendChild(lineTitle);
-  const indTotals = PERIODS.map(p => totalScore(staffObj.yearData[selectedYear][p]));
-  const avgTotals = PERIODS.map(p => storeAverageTotal(selectedYear, p));
+  const indTotals = PERIODS.map(p => totalScore(staffObj.yearData[appState.selectedYear][p]));
+  const avgTotals = PERIODS.map(p => storeAverageTotal(appState.selectedYear, p));
   const lineMax = Math.max(5, Math.ceil(Math.max(...indTotals, ...avgTotals, 5) / 5) * 5);
   const lineSvgWrap = document.createElement("div");
   lineSvgWrap.innerHTML = buildLineChartSVG(PERIODS.map(periodName), indTotals, avgTotals, lineMax);
@@ -2060,13 +2046,13 @@ function renderPersonal(){
 
   // 右:オペレーション15項目(①キッチン②ホール③特殊技能)のレーダーチャート
   const radarBox = document.createElement("div");
-  const radarPeriodRow = renderPeriodButtons(personalChartPeriod, (p)=>{ personalChartPeriod = p; render(); });
+  const radarPeriodRow = renderPeriodButtons(appState.personalChartPeriod, (p)=>{ appState.personalChartPeriod = p; render(); });
   radarPeriodRow.style.marginBottom = "6px";
   radarBox.appendChild(radarPeriodRow);
   const itemLabels = OPERATION_ITEMS.map(it=>it.name);
-  const periodScores = staffObj.yearData[selectedYear][personalChartPeriod].scores;
+  const periodScores = staffObj.yearData[appState.selectedYear][appState.personalChartPeriod].scores;
   const indPct = OPERATION_ITEMS.map(it=> Math.round((periodScores[it.name] ?? 0) / it.max * 100));
-  const avgPct = OPERATION_ITEMS.map(it=> storeItemAvgPct(selectedYear, personalChartPeriod, it));
+  const avgPct = OPERATION_ITEMS.map(it=> storeItemAvgPct(appState.selectedYear, appState.personalChartPeriod, it));
   const radarSvgWrap = document.createElement("div");
   radarSvgWrap.innerHTML = buildPersonalRadarSVG(itemLabels, indPct, avgPct);
   radarBox.appendChild(radarSvgWrap);
@@ -2089,7 +2075,7 @@ function renderGoalTraining(){
   const wrap = document.createElement("div");
   const h = document.createElement("h2");
   h.className = "title";
-  h.textContent = `目標・教育(${selectedYear}年度)`;
+  h.textContent = `目標・教育(${appState.selectedYear}年度)`;
   wrap.appendChild(h);
 
   const card = document.createElement("div");
@@ -2097,13 +2083,13 @@ function renderGoalTraining(){
   const picker = document.createElement("div");
   picker.className = "staff-picker";
   picker.innerHTML = `<label>対象スタッフ</label>`;
-  const visibleStaff = appState.state.staff.filter(s => s.isEvaluatee && (entryShowInactive || s.status==="active"));
-  if(!entrySelectedId || !visibleStaff.some(s=>s.id===entrySelectedId)) entrySelectedId = visibleStaff[0]?.id;
-  picker.appendChild(buildStaffSearchInput(visibleStaff, entrySelectedId, (id)=>{ entrySelectedId = id; render(); }));
+  const visibleStaff = appState.state.staff.filter(s => s.isEvaluatee && (appState.entryShowInactive || s.status==="active"));
+  if(!appState.entrySelectedId || !visibleStaff.some(s=>s.id===appState.entrySelectedId)) appState.entrySelectedId = visibleStaff[0]?.id;
+  picker.appendChild(buildStaffSearchInput(visibleStaff, appState.entrySelectedId, (id)=>{ appState.entrySelectedId = id; render(); }));
   card.appendChild(picker);
   // 担当の人からの新しいメッセージがあれば、その人へすぐ移れるようにする
   const others = new Map();
-  assigneeNoteNews(currentStaffObj()).forEach(({staff})=>{ if(staff.id !== entrySelectedId) others.set(staff.id, {staff, count: (others.get(staff.id)?.count || 0) + 1}); });
+  assigneeNoteNews(currentStaffObj()).forEach(({staff})=>{ if(staff.id !== appState.entrySelectedId) others.set(staff.id, {staff, count: (others.get(staff.id)?.count || 0) + 1}); });
   if(others.size){
     const newsRow = document.createElement("div");
     newsRow.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px;font-size:12px;color:var(--muted);font-weight:700;";
@@ -2113,27 +2099,27 @@ function renderGoalTraining(){
       b.className = "btn-ghost";
       b.style.cssText = "padding:3px 10px;font-size:12px;";
       b.textContent = `${staff.name}(${count})`;
-      b.onclick = ()=>{ entrySelectedId = staff.id; render(); };
+      b.onclick = ()=>{ appState.entrySelectedId = staff.id; render(); };
       newsRow.appendChild(b);
     });
     card.appendChild(newsRow);
   }
   wrap.appendChild(card);
 
-  const staffObj = appState.state.staff.find(s=>s.id===entrySelectedId);
+  const staffObj = appState.state.staff.find(s=>s.id===appState.entrySelectedId);
   if(!staffObj){ return wrap; }
-  if(!staffObj.yearData[selectedYear]) staffObj.yearData[selectedYear] = emptyPeriods();
+  if(!staffObj.yearData[appState.selectedYear]) staffObj.yearData[appState.selectedYear] = emptyPeriods();
 
-  wrap.appendChild(renderPeriodButtons(goalTrainingPeriod, (p)=>{ goalTrainingPeriod = p; render(); }));
+  wrap.appendChild(renderPeriodButtons(appState.goalTrainingPeriod, (p)=>{ appState.goalTrainingPeriod = p; render(); }));
 
   // 目標は「設定した期間の次の期間に対する目標」として扱うため、1つ前の期間の値を見る
-  const prevRef = previousPeriodRef(selectedYear, goalTrainingPeriod);
+  const prevRef = previousPeriodRef(appState.selectedYear, appState.goalTrainingPeriod);
   const prevPd = prevRef ? staffObj.yearData[prevRef.fiscalYear]?.[prevRef.period] : null;
 
   const goalCard = document.createElement("div");
   goalCard.className = "card";
   goalCard.innerHTML = `
-    <div style="font-weight:800;font-size:14px;margin-bottom:10px;">${periodName(goalTrainingPeriod)}に向けた目標</div>
+    <div style="font-weight:800;font-size:14px;margin-bottom:10px;">${periodName(appState.goalTrainingPeriod)}に向けた目標</div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
       <div>
         <div style="font-size:12px;color:var(--muted);font-weight:700;margin-bottom:4px;">本人の目標宣言</div>
@@ -2190,8 +2176,8 @@ const ANALYSIS_MODULES = [
       const plotted = [];
       const unclassified = [];
       targets.forEach(st=>{
-        const yd = st.yearData[selectedYear];
-        const pd = yd ? yd[nineboxPeriod] : null;
+        const yd = st.yearData[appState.selectedYear];
+        const pd = yd ? yd[appState.nineboxPeriod] : null;
         if(!pd){ unclassified.push({staff:st, reason:"データなし"}); return; }
         if(pd.exempt){ unclassified.push({staff:st, reason:"評価対象外"}); return; }
         const months = computeTenureMonths(st.hireDate);
@@ -2235,7 +2221,7 @@ const ANALYSIS_MODULES = [
       const rows = OPERATION_ITEMS
         .filter(it => itemVisibleForFilter(it, nineboxFilter))
         .map(it => {
-          const { holders, relevantCount } = itemStarHolders(it, selectedYear, nineboxPeriod);
+          const { holders, relevantCount } = itemStarHolders(it, appState.selectedYear, appState.nineboxPeriod);
           return { item: it, holders, relevantCount };
         })
         .filter(r => r.relevantCount > 0)
@@ -2282,8 +2268,8 @@ const SKILL_CHECK_EXCLUDED_HOURS = [9, 10, 22];
 let shiftSkillYear = null;
 let shiftSkillPeriod = null;
 function renderShiftSkillCheck(date){
-  if(shiftSkillYear === null) shiftSkillYear = selectedYear;
-  if(shiftSkillPeriod === null) shiftSkillPeriod = dashboardPeriod;
+  if(shiftSkillYear === null) shiftSkillYear = appState.selectedYear;
+  if(shiftSkillPeriod === null) shiftSkillPeriod = appState.dashboardPeriod;
 
   const container = document.createElement("div");
   const title = document.createElement("div");
@@ -2400,7 +2386,7 @@ function renderNinebox(){
   titleRow.className = "title-row";
   const h = document.createElement("h2");
   h.className = "title";
-  h.textContent = `データ分析(${selectedYear}年度)`;
+  h.textContent = `データ分析(${appState.selectedYear}年度)`;
   titleRow.appendChild(h);
 
   const filterBtns = document.createElement("div");
@@ -2414,7 +2400,7 @@ function renderNinebox(){
   });
   titleRow.appendChild(filterBtns);
   wrap.appendChild(titleRow);
-  wrap.appendChild(renderPeriodButtons(nineboxPeriod, (p)=>{ nineboxPeriod = p; render(); }));
+  wrap.appendChild(renderPeriodButtons(appState.nineboxPeriod, (p)=>{ appState.nineboxPeriod = p; render(); }));
 
   ANALYSIS_MODULES.forEach(mod=>{
     const modCard = document.createElement("div");
@@ -2454,7 +2440,6 @@ function renderNinebox(){
 let shiftSelectedDate = todayISO();
 let shiftUploadStatus = null;
 let shiftDataCache = {}; // {date: パース済みデータ|null(未取込確認済み)}
-let shiftDateListCache = null; // 取り込み済みの日付一覧(配列)。未取得ならnull
 let shiftDateListFetching = false;
 /* シフトの「日付一覧」だけを軽く取得するための専用インデックス(stores/.../shiftDates)。
    これが無いと、日付一覧を出すためだけに全日程・全スタッフの詳細データを毎回まるごと
@@ -2475,15 +2460,15 @@ async function migrateLegacyShiftDatesIfNeeded(){
   }catch(e){ console.error("シフト日付インデックスの移行に失敗:", e); }
 }
 function ensureShiftDateListLoaded(){
-  if(shiftDateListCache !== null || shiftDateListFetching) return;
+  if(appState.shiftDateListCache !== null || shiftDateListFetching) return;
   shiftDateListFetching = true;
   migrateLegacyShiftDatesIfNeeded()
     .then(()=> get(ref(db, `stores/${STORE_ID}/shiftDates`)))
     .then(snap=>{
-      shiftDateListCache = snap.exists() ? Object.keys(snap.val()).sort() : [];
+      appState.shiftDateListCache = snap.exists() ? Object.keys(snap.val()).sort() : [];
       shiftDateListFetching = false;
       render();
-    }).catch(()=>{ shiftDateListCache = []; shiftDateListFetching = false; });
+    }).catch(()=>{ appState.shiftDateListCache = []; shiftDateListFetching = false; });
 }
 let shiftFetchInFlight = {};
 /* シフトデータを(未取得なら)Firebaseから取り込んでキャッシュする共通処理。
@@ -2706,9 +2691,9 @@ function renderShifts(){
             await set(ref(db, `stores/${STORE_ID}/shifts/${targetDate}`), payload);
             await set(ref(db, `stores/${STORE_ID}/shiftDates/${targetDate}`), Date.now()); // 取り込んだ時刻(他端末が再取り込みに気づけるように)
             shiftDataCache[targetDate] = payload;
-            if(shiftDateListCache !== null && !shiftDateListCache.includes(targetDate)){
-              shiftDateListCache.push(targetDate);
-              shiftDateListCache.sort();
+            if(appState.shiftDateListCache !== null && !appState.shiftDateListCache.includes(targetDate)){
+              appState.shiftDateListCache.push(targetDate);
+              appState.shiftDateListCache.sort();
             }
             if(replacing){
               // 削除と同じく、置き換えたことを変更履歴に残す
@@ -2751,14 +2736,14 @@ function renderShifts(){
   const listCard = document.createElement("div");
   listCard.className = "card";
   listCard.innerHTML = `<div style="font-weight:800;margin-bottom:10px;">取り込み済みの日</div>`;
-  if(shiftDateListCache === null){
+  if(appState.shiftDateListCache === null){
     listCard.innerHTML += `<div class="empty">読み込み中...</div>`;
-  } else if(shiftDateListCache.length === 0){
+  } else if(appState.shiftDateListCache.length === 0){
     listCard.innerHTML += `<div class="empty">まだ取り込み済みの日がありません</div>`;
   } else {
     const chipWrap = document.createElement("div");
     chipWrap.style.cssText = "display:flex;flex-wrap:wrap;gap:8px;";
-    shiftDateListCache.forEach(d=>{
+    appState.shiftDateListCache.forEach(d=>{
       const group = document.createElement("span");
       group.style.cssText = "display:inline-flex;align-items:center;border-radius:20px;overflow:hidden;" +
         (d===shiftSelectedDate ? "background:var(--ember);" : "border:1px solid var(--ember);");
@@ -2791,7 +2776,7 @@ function renderShifts(){
               return;
             }
             delete shiftDataCache[d];
-            if(shiftDateListCache) shiftDateListCache = shiftDateListCache.filter(x=>x!==d);
+            if(appState.shiftDateListCache) appState.shiftDateListCache = appState.shiftDateListCache.filter(x=>x!==d);
             if(shiftSelectedDate === d) shiftUploadStatus = null;
             logGenericChange("(シフトデータ)", "削除", d, "-");
             saveState();
@@ -3533,7 +3518,7 @@ function tabBadges(adminView){
   const me = currentStaffObj();
   if(!me || !mySeen) return {};
   if(adminView){
-    const n = homePeriod ? selfNews(me, selectedYear, homePeriod).length : 0;
+    const n = appState.homePeriod ? selfNews(me, appState.selectedYear, appState.homePeriod).length : 0;
     const cn = assigneeNoteNews(me).length;
     const out = {};
     if(n + cn) out.home = n + cn;
@@ -3541,7 +3526,7 @@ function tabBadges(adminView){
     return out;
   }
   const out = {};
-  if(Object.keys(resultNews(me, selectedYear)).length) out.myPage = true;
+  if(Object.keys(resultNews(me, appState.selectedYear)).length) out.myPage = true;
   const nn = unseenNotes(me).length;
   if(nn) out.myNotes = nn;
   return out;
@@ -3555,23 +3540,23 @@ function menuGrid(items){
     const b = document.createElement("button");
     b.className = "menu-tile";
     b.innerHTML = `<span class="t">${it.label}</span><span class="d">${it.desc}</span>`;
-    b.onclick = ()=> guardedNavigate(()=>{ appState.editingForm = false; activeTab = it.id; render(); });
+    b.onclick = ()=> guardedNavigate(()=>{ appState.editingForm = false; appState.activeTab = it.id; render(); });
     grid.appendChild(b);
   });
   return grid;
 }
 function openChatFor(staffId){
   appState.editingForm = false;
-  entrySelectedId = staffId;
-  activeTab = "goalTraining";
+  appState.entrySelectedId = staffId;
+  appState.activeTab = "goalTraining";
   render();
   window.scrollTo(0,0);
 }
 function openEntryFor(staffId, period){
   appState.editingForm = false;
-  entrySelectedId = staffId;
-  entrySelectedPeriod = period;
-  activeTab = "entry";
+  appState.entrySelectedId = staffId;
+  appState.entrySelectedPeriod = period;
+  appState.activeTab = "entry";
   render();
   window.scrollTo(0,0);
 }
@@ -3600,8 +3585,8 @@ const GENERAL_MENU_DESC = {
 function renderHomeAdmin(){
   const wrap = document.createElement("div");
   const me = currentStaffObj();
-  wrap.appendChild(homeTitle(`ホーム(${selectedYear}年度)`));
-  wrap.appendChild(renderPeriodButtons(homePeriod, (p)=>{ homePeriod = p; render(); }));
+  wrap.appendChild(homeTitle(`ホーム(${appState.selectedYear}年度)`));
+  wrap.appendChild(renderPeriodButtons(appState.homePeriod, (p)=>{ appState.homePeriod = p; render(); }));
 
   // 自分の担当(評価者の場合)
   const myAssignees = me ? assigneesOf(me.id) : [];
@@ -3610,17 +3595,17 @@ function renderHomeAdmin(){
     const card = document.createElement("div");
     card.className = "card";
     const byStatus = {todo:[], doing:[], done:[], skip:[]};
-    mine.forEach(s=> byStatus[evalStatus(s, selectedYear, homePeriod)].push(s));
+    mine.forEach(s=> byStatus[evalStatus(s, appState.selectedYear, appState.homePeriod)].push(s));
     const canConfirm = isCurrentUserAdmin(); // 確定できない評価者は、入力が済めば自分のやることは完了
     const remaining = byStatus.todo.length + (canConfirm ? byStatus.doing.length : 0);
-    const newSelf = new Set(selfNews(me, selectedYear, homePeriod).map(s=>s.id));
-    const submittedCount = mine.filter(s=> s.yearData?.[selectedYear]?.[homePeriod]?.selfSubmitted).length;
+    const newSelf = new Set(selfNews(me, appState.selectedYear, appState.homePeriod).map(s=>s.id));
+    const submittedCount = mine.filter(s=> s.yearData?.[appState.selectedYear]?.[appState.homePeriod]?.selfSubmitted).length;
     // 自己評価の提出状況(出した・まだ)と、新しく出た人のNEW
     const selfExtra = s=>{
-      const on = !!s.yearData?.[selectedYear]?.[homePeriod]?.selfSubmitted;
+      const on = !!s.yearData?.[appState.selectedYear]?.[appState.homePeriod]?.selfSubmitted;
       return (newSelf.has(s.id) ? `<span class="new-tag">NEW</span>` : "") + `<span class="self-chip${on?" on":""}">${on ? "自己評価 済" : "自己評価 未"}</span>`;
     };
-    card.innerHTML = `<div class="home-card-title">あなたの担当(${periodName(homePeriod)})</div>
+    card.innerHTML = `<div class="home-card-title">あなたの担当(${periodName(appState.homePeriod)})</div>
       <div class="home-card-sub">${mine.length===0 ? "担当が割り当てられていません。" : remaining===0 ? (canConfirm ? `担当${mine.length}人の評価はすべて確定しています。` : `担当${mine.length}人の入力はすべて終わっています。確定は管理者が行います。`) : `担当${mine.length}人のうち、残り${remaining}人です。`}${mine.length ? ` 自己評価の提出は${submittedCount}/${mine.length}人です。` : ""}${newSelf.size ? `<br><strong style="color:#B23A2E;">新しく自己評価を出した人が${newSelf.size}人います。</strong>` : ""}</div>`;
     // 担当の人からの新しいチャット(押すと目標・教育のチャットを開く)
     const chatNews = assigneeNoteNews(me);
@@ -3640,7 +3625,7 @@ function renderHomeAdmin(){
       head.className = "todo-group-head";
       head.textContent = `${label}(${byStatus[key].length})`;
       card.appendChild(head);
-      byStatus[key].forEach(s=> card.appendChild(todoRow(s, key, ()=>openEntryFor(s.id, homePeriod), null, selfExtra(s))));
+      byStatus[key].forEach(s=> card.appendChild(todoRow(s, key, ()=>openEntryFor(s.id, appState.homePeriod), null, selfExtra(s))));
     });
     const doneList = canConfirm ? [...byStatus.done, ...byStatus.skip] : [...byStatus.doing, ...byStatus.done, ...byStatus.skip];
     if(doneList.length){
@@ -3648,8 +3633,8 @@ function renderHomeAdmin(){
       if(doneList.some(s=> newSelf.has(s.id))) det.open = true; // 入力済みの人が自己評価を出し直したときも見落とさない
       det.innerHTML = `<summary class="todo-group-head" style="cursor:pointer;">${canConfirm ? "確定済み・対象外" : "入力済み・確定済み"}(${doneList.length})</summary>`;
       doneList.forEach(s=>{
-        const st = evalStatus(s, selectedYear, homePeriod);
-        det.appendChild(todoRow(s, st==="doing" ? "done" : st, ()=>openEntryFor(s.id, homePeriod), st==="doing" ? "入力済み" : null, selfExtra(s)));
+        const st = evalStatus(s, appState.selectedYear, appState.homePeriod);
+        det.appendChild(todoRow(s, st==="doing" ? "done" : st, ()=>openEntryFor(s.id, appState.homePeriod), st==="doing" ? "入力済み" : null, selfExtra(s)));
       });
       card.appendChild(det);
     }
@@ -3661,9 +3646,9 @@ function renderHomeAdmin(){
     const card = document.createElement("div");
     card.className = "card";
     const all = activeEvaluatees();
-    const doneCount = all.filter(s=>["done","skip"].includes(evalStatus(s, selectedYear, homePeriod))).length;
+    const doneCount = all.filter(s=>["done","skip"].includes(evalStatus(s, appState.selectedYear, appState.homePeriod))).length;
     const pct = all.length ? Math.round(doneCount/all.length*100) : 0;
-    card.innerHTML = `<div class="home-card-title">全体の進み具合(${periodName(homePeriod)})</div>
+    card.innerHTML = `<div class="home-card-title">全体の進み具合(${periodName(appState.homePeriod)})</div>
       <div style="font-size:13px;font-weight:700;">確定 ${doneCount} / ${all.length}人</div>
       <div class="progress-bar"><div style="width:${pct}%"></div></div>`;
 
@@ -3671,7 +3656,7 @@ function renderHomeAdmin(){
     evaluators.forEach(ev=>{
       const list = assigneesOf(ev.id);
       if(list.length===0) return;
-      const st = list.map(s=>evalStatus(s, selectedYear, homePeriod));
+      const st = list.map(s=>evalStatus(s, appState.selectedYear, appState.homePeriod));
       const n = k => st.filter(x=>x===k).length;
       const row = document.createElement("div");
       row.className = "assign-row";
@@ -3691,7 +3676,7 @@ function renderHomeAdmin(){
       const go = document.createElement("button");
       go.className = "btn-ghost";
       go.textContent = "担当を割り当てる";
-      go.onclick = ()=>{ activeTab = "staffAdmin"; render(); };
+      go.onclick = ()=>{ appState.activeTab = "staffAdmin"; render(); };
       task.appendChild(go);
       card.appendChild(task);
     }
@@ -3717,7 +3702,7 @@ function renderHomeGeneral(){
 
   const card = document.createElement("div");
   card.className = "card";
-  card.innerHTML = `<div class="home-card-title" style="margin-bottom:12px;">やること(${selectedYear}年度 ${periodName(homePeriod)})</div>`;
+  card.innerHTML = `<div class="home-card-title" style="margin-bottom:12px;">やること(${appState.selectedYear}年度 ${periodName(appState.homePeriod)})</div>`;
   const addTask = (msg, btnLabel, onClick, done)=>{
     const task = document.createElement("div");
     task.className = "home-task" + (done ? " done" : "");
@@ -3731,32 +3716,32 @@ function renderHomeGeneral(){
     }
     card.appendChild(task);
   };
-  if(!me.yearData[selectedYear]) me.yearData[selectedYear] = emptyPeriods();
-  const pd = me.yearData[selectedYear][homePeriod];
+  if(!me.yearData[appState.selectedYear]) me.yearData[appState.selectedYear] = emptyPeriods();
+  const pd = me.yearData[appState.selectedYear][appState.homePeriod];
   if(!me.isEvaluatee){
     addTask("評価の対象外のため、やることはありません", null, null, true);
   } else if(pd.exempt){
-    addTask(`${periodName(homePeriod)}は評価の対象外です`, null, null, true);
+    addTask(`${periodName(appState.homePeriod)}は評価の対象外です`, null, null, true);
   } else if(!pd.selfSubmitted){
-    addTask(`${periodFull(homePeriod)}の自己評価がまだです`, "自己評価をする", ()=>{ mySelfPeriod = homePeriod; mySelfStep = 0; activeTab = "mySelfEval"; render(); });
+    addTask(`${periodFull(appState.homePeriod)}の自己評価がまだです`, "自己評価をする", ()=>{ appState.mySelfPeriod = appState.homePeriod; appState.mySelfStep = 0; appState.activeTab = "mySelfEval"; render(); });
   } else if(!pd.confirmed){
     addTask("自己評価は提出済みです。評価者の確定を待っています", null, null, true);
-  } else if(resultNews(me, selectedYear)[homePeriod]){
-    const upd = resultNews(me, selectedYear)[homePeriod] === "updated";
-    addTask(`<span class="new-tag${upd?" upd":""}">${upd?"更新":"NEW"}</span> ${periodName(homePeriod)}の${upd ? "結果が更新されました" : "結果が出ました"}`, "結果を見る", ()=>{ myPagePeriod = homePeriod; activeTab = "myPage"; render(); });
+  } else if(resultNews(me, appState.selectedYear)[appState.homePeriod]){
+    const upd = resultNews(me, appState.selectedYear)[appState.homePeriod] === "updated";
+    addTask(`<span class="new-tag${upd?" upd":""}">${upd?"更新":"NEW"}</span> ${periodName(appState.homePeriod)}の${upd ? "結果が更新されました" : "結果が出ました"}`, "結果を見る", ()=>{ appState.myPagePeriod = appState.homePeriod; appState.activeTab = "myPage"; render(); });
   } else if(!(pd.selfGoal||"").trim()){
-    addTask(`${periodName(homePeriod)}の結果が出ました。確認して次回の目標を立てましょう`, "結果を見る", ()=>{ myPagePeriod = homePeriod; activeTab = "myPage"; render(); });
+    addTask(`${periodName(appState.homePeriod)}の結果が出ました。確認して次回の目標を立てましょう`, "結果を見る", ()=>{ appState.myPagePeriod = appState.homePeriod; appState.activeTab = "myPage"; render(); });
   } else {
-    addTask(`${periodName(homePeriod)}はすべて完了しています`, "結果を見る", ()=>{ myPagePeriod = homePeriod; activeTab = "myPage"; render(); }, true);
+    addTask(`${periodName(appState.homePeriod)}はすべて完了しています`, "結果を見る", ()=>{ appState.myPagePeriod = appState.homePeriod; appState.activeTab = "myPage"; render(); }, true);
   }
   // 今見ている時期以外で出た結果・新しいメモも、ここで知らせる
-  const otherNews = Object.keys(resultNews(me, selectedYear)).filter(p=> p !== homePeriod);
+  const otherNews = Object.keys(resultNews(me, appState.selectedYear)).filter(p=> p !== appState.homePeriod);
   otherNews.forEach(p=>{
-    const upd = resultNews(me, selectedYear)[p] === "updated";
-    addTask(`<span class="new-tag${upd?" upd":""}">${upd?"更新":"NEW"}</span> ${periodName(p)}の${upd ? "結果が更新されました" : "結果が出ました"}`, "結果を見る", ()=>{ myPagePeriod = p; activeTab = "myPage"; render(); });
+    const upd = resultNews(me, appState.selectedYear)[p] === "updated";
+    addTask(`<span class="new-tag${upd?" upd":""}">${upd?"更新":"NEW"}</span> ${periodName(p)}の${upd ? "結果が更新されました" : "結果が出ました"}`, "結果を見る", ()=>{ appState.myPagePeriod = p; appState.activeTab = "myPage"; render(); });
   });
   const nn = unseenNotes(me).length;
-  if(nn) addTask(`<span class="new-tag">NEW</span> 新しいメッセージが${nn}件あります`, "チャットを見る", ()=>{ activeTab = "myNotes"; render(); });
+  if(nn) addTask(`<span class="new-tag">NEW</span> 新しいメッセージが${nn}件あります`, "チャットを見る", ()=>{ appState.activeTab = "myNotes"; render(); });
   wrap.appendChild(card);
 
   const menuCard = document.createElement("div");
@@ -3776,25 +3761,25 @@ function renderMyPage(){
     wrap.innerHTML = `<div class="card"><div class="empty">ログイン中のスタッフ情報が見つかりませんでした。</div></div>`;
     return wrap;
   }
-  if(!me.yearData[selectedYear]) me.yearData[selectedYear] = emptyPeriods();
-  const pd = me.yearData[selectedYear][myPagePeriod];
+  if(!me.yearData[appState.selectedYear]) me.yearData[appState.selectedYear] = emptyPeriods();
+  const pd = me.yearData[appState.selectedYear][appState.myPagePeriod];
 
   const titleRow = document.createElement("div");
   titleRow.className = "title-row";
   const h = document.createElement("h2");
   h.className = "title";
-  h.textContent = `${me.name}さんのマイページ(${selectedYear}年度)`;
+  h.textContent = `${me.name}さんのマイページ(${appState.selectedYear}年度)`;
   titleRow.appendChild(h);
   wrap.appendChild(titleRow);
-  const news = resultNews(me, selectedYear);
-  const curKey = seenKey(selectedYear, myPagePeriod);
-  if(news[myPagePeriod]){ // 開いた時点で既読にする。表示中はNEWを残す
-    freshResults.set(curKey, news[myPagePeriod]);
+  const news = resultNews(me, appState.selectedYear);
+  const curKey = seenKey(appState.selectedYear, appState.myPagePeriod);
+  if(news[appState.myPagePeriod]){ // 開いた時点で既読にする。表示中はNEWを残す
+    freshResults.set(curKey, news[appState.myPagePeriod]);
     markSeen("results", curKey, resultPrint(pd));
   }
   const marks = {...news};
-  PERIODS.forEach(p=>{ const f = freshResults.get(seenKey(selectedYear, p)); if(f) marks[p] = f; });
-  wrap.appendChild(renderPeriodButtons(myPagePeriod, (p)=> guardedNavigate(()=>{ myPagePeriod = p; render(); }), marks));
+  PERIODS.forEach(p=>{ const f = freshResults.get(seenKey(appState.selectedYear, p)); if(f) marks[p] = f; });
+  wrap.appendChild(renderPeriodButtons(appState.myPagePeriod, (p)=> guardedNavigate(()=>{ appState.myPagePeriod = p; render(); }), marks));
 
   // 自己評価を出し、かつ評価者が確定するまでは中身を見せない(順序を守ってバイアスを避けつつ、
   // 未確定の書きかけスコアが見えて後で食い違う事態も避ける)
@@ -3807,14 +3792,14 @@ function renderMyPage(){
       ? "自己評価を提出すると、評価者の確定後に見られるようになります。"
       : "評価者による確定を待っています。確定されると自動的に見られるようになります。";
     lockedCard.innerHTML = `
-      <div style="font-size:16px;font-weight:800;color:var(--ember-dark);margin-bottom:10px;">${periodName(myPagePeriod)}はまだ見られません</div>
+      <div style="font-size:16px;font-weight:800;color:var(--ember-dark);margin-bottom:10px;">${periodName(appState.myPagePeriod)}はまだ見られません</div>
       <div style="font-size:13.5px;color:var(--muted);margin-bottom:20px;">${reason}</div>
     `;
     if(!pd.selfSubmitted){
       const gotoBtn = document.createElement("button");
       gotoBtn.className = "primary";
       gotoBtn.textContent = "自己評価を入力する";
-      gotoBtn.onclick = ()=>{ mySelfPeriod = myPagePeriod; mySelfStep = 0; activeTab = "mySelfEval"; render(); };
+      gotoBtn.onclick = ()=>{ appState.mySelfPeriod = appState.myPagePeriod; appState.mySelfStep = 0; appState.activeTab = "mySelfEval"; render(); };
       lockedCard.appendChild(gotoBtn);
     }
     wrap.appendChild(lockedCard);
@@ -3826,8 +3811,8 @@ function renderMyPage(){
     const nb = document.createElement("div");
     nb.className = "news-banner" + (fresh==="updated" ? " upd" : "");
     nb.innerHTML = fresh==="updated"
-      ? `<span class="new-tag upd">更新</span>${periodName(myPagePeriod)}の評価が確定後に更新されました。内容を確認してください。`
-      : `<span class="new-tag">NEW</span>${periodName(myPagePeriod)}の結果が出ました。`;
+      ? `<span class="new-tag upd">更新</span>${periodName(appState.myPagePeriod)}の評価が確定後に更新されました。内容を確認してください。`
+      : `<span class="new-tag">NEW</span>${periodName(appState.myPagePeriod)}の結果が出ました。`;
     wrap.appendChild(nb);
   }
 
@@ -3865,7 +3850,7 @@ function renderMyPage(){
   // 3) 全項目の点数(普段は折りたたむ)
   const tableCard = document.createElement("details");
   tableCard.className = "card fold-card";
-  tableCard.innerHTML = `<summary class="home-card-title">${periodName(myPagePeriod)}の全項目の点数を見る</summary>`;
+  tableCard.innerHTML = `<summary class="home-card-title">${periodName(appState.myPagePeriod)}の全項目の点数を見る</summary>`;
   const tableWrap = document.createElement("div");
   tableWrap.className = "table-wrap";
   tableWrap.style.marginTop = "12px";
@@ -3905,7 +3890,7 @@ function renderMyPage(){
 
   // 4) 前回立てた目標の振り返り(どちらも未設定なら出さない)
   // 目標は「設定した期間の"次"の期間に対する目標」なので、1つ前の期間で設定された目標を表示する。
-  const prevRef = previousPeriodRef(selectedYear, myPagePeriod);
+  const prevRef = previousPeriodRef(appState.selectedYear, appState.myPagePeriod);
   const prevPd = prevRef ? me.yearData[prevRef.fiscalYear]?.[prevRef.period] : null;
   const prevSelfGoal = prevPd?.selfGoal || "";
   const prevEvaluatorGoal = prevPd?.evaluatorGoal || "";
@@ -3923,13 +3908,13 @@ function renderMyPage(){
   }
 
   // 5) 次回までの目標を設定する(この期間のselfGoalとして保存し、次の期間で振り返り表示される)
-  const nextRefForGoal = advancePeriod(selectedYear, myPagePeriod);
-  const canAdvance = !(nextRefForGoal.period===myPagePeriod && nextRefForGoal.fiscalYear===selectedYear);
-  const nextLabelForGoal = canAdvance ? periodLabel(nextRefForGoal, selectedYear) : "次回";
+  const nextRefForGoal = advancePeriod(appState.selectedYear, appState.myPagePeriod);
+  const canAdvance = !(nextRefForGoal.period===appState.myPagePeriod && nextRefForGoal.fiscalYear===appState.selectedYear);
+  const nextLabelForGoal = canAdvance ? periodLabel(nextRefForGoal, appState.selectedYear) : "次回";
   if(!appState.unsaved) myGoalSnapshot = pd.selfGoal || "";
-  leaveGuard = {
+  appState.leaveGuard = {
     save: ()=> saveState(),
-    discard: ()=>{ const sp = serverPeriod(me.id, selectedYear, myPagePeriod); pd.selfGoal = sp ? (sp.selfGoal||"") : myGoalSnapshot; },
+    discard: ()=>{ const sp = serverPeriod(me.id, appState.selectedYear, appState.myPagePeriod); pd.selfGoal = sp ? (sp.selfGoal||"") : myGoalSnapshot; },
   };
   const goalSetCard = document.createElement("div");
   goalSetCard.className = "card";
@@ -3963,28 +3948,28 @@ function renderMySelfEval(){
     wrap.innerHTML = `<div class="card"><div class="empty">ログイン中のスタッフ情報が見つかりませんでした。</div></div>`;
     return wrap;
   }
-  if(!me.yearData[selectedYear]) me.yearData[selectedYear] = emptyPeriods();
-  const pd = me.yearData[selectedYear][mySelfPeriod];
+  if(!me.yearData[appState.selectedYear]) me.yearData[appState.selectedYear] = emptyPeriods();
+  const pd = me.yearData[appState.selectedYear][appState.mySelfPeriod];
   if(!pd.selfScores) pd.selfScores = emptyScores();
 
   const titleRow = document.createElement("div");
   titleRow.className = "title-row";
   const h = document.createElement("h2");
   h.className = "title";
-  h.textContent = `自己評価(${selectedYear}年度)`;
+  h.textContent = `自己評価(${appState.selectedYear}年度)`;
   titleRow.appendChild(h);
   wrap.appendChild(titleRow);
-  wrap.appendChild(renderPeriodButtons(mySelfPeriod, (p)=> guardedNavigate(()=>{ mySelfPeriod = p; mySelfStep = 0; render(); })));
+  wrap.appendChild(renderPeriodButtons(appState.mySelfPeriod, (p)=> guardedNavigate(()=>{ appState.mySelfPeriod = p; appState.mySelfStep = 0; render(); })));
   if(!appState.unsaved) selfEvalSnapshot = JSON.parse(JSON.stringify(pd.selfScores)); // 「保存せず移動」で戻す先
-  leaveGuard = {
+  appState.leaveGuard = {
     save: ()=> saveState(), // 提出はせず、下書きとして保存
-    discard: ()=>{ const sp = serverPeriod(me.id, selectedYear, mySelfPeriod); pd.selfScores = sp?.selfScores ? sp.selfScores : JSON.parse(JSON.stringify(selfEvalSnapshot)); },
+    discard: ()=>{ const sp = serverPeriod(me.id, appState.selectedYear, appState.mySelfPeriod); pd.selfScores = sp?.selfScores ? sp.selfScores : JSON.parse(JSON.stringify(selfEvalSnapshot)); },
   };
 
   if(pd.selfSubmitted){
     const doneBanner = document.createElement("div");
     doneBanner.style.cssText = "background:var(--green-bg);color:var(--green);border-radius:8px;padding:10px 14px;font-size:13px;font-weight:700;margin-bottom:16px;";
-    doneBanner.textContent = `${periodName(mySelfPeriod)}の自己評価は提出済みです。再提出すると内容が上書きされます。`;
+    doneBanner.textContent = `${periodName(appState.mySelfPeriod)}の自己評価は提出済みです。再提出すると内容が上書きされます。`;
     wrap.appendChild(doneBanner);
   }
 
@@ -3993,17 +3978,17 @@ function renderMySelfEval(){
 
   const subTitle = document.createElement("div");
   subTitle.style.cssText = "font-weight:800;font-size:15px;margin-bottom:12px;";
-  subTitle.textContent = `${periodFull(mySelfPeriod)}の自己チェック(自分が今どのレベルだと思うか)`;
+  subTitle.textContent = `${periodFull(appState.mySelfPeriod)}の自己チェック(自分が今どのレベルだと思うか)`;
   card.appendChild(subTitle);
 
   // 25項目を1枚に並べるとスマホでは縦に長く、途中でやめやすいので、区分ごとの手順に分ける。
   // 手順を移っても保存はしない(点数は手元に残り、提出で保存。別の画面へ移るときは今までどおり確認が出る)
   const stepCount = CATEGORIES.length;
-  mySelfStep = Math.min(Math.max(mySelfStep, 0), stepCount - 1);
+  appState.mySelfStep = Math.min(Math.max(appState.mySelfStep, 0), stepCount - 1);
   const goStep = (i)=>{
-    if(i === mySelfStep) return;
-    mySelfStepDir = i > mySelfStep ? 1 : -1;
-    mySelfStep = i;
+    if(i === appState.mySelfStep) return;
+    mySelfStepDir = i > appState.mySelfStep ? 1 : -1;
+    appState.mySelfStep = i;
     render();
     window.scrollTo(0, 0);
   };
@@ -4012,14 +3997,14 @@ function renderMySelfEval(){
   stepper.className = "self-stepper";
   const stepLabel = document.createElement("div");
   stepLabel.className = "self-step-label";
-  stepLabel.innerHTML = `<span>手順 ${mySelfStep+1}/${stepCount}</span>${esc(CATEGORIES[mySelfStep].label)}`;
+  stepLabel.innerHTML = `<span>手順 ${appState.mySelfStep+1}/${stepCount}</span>${esc(CATEGORIES[appState.mySelfStep].label)}`;
   stepper.appendChild(stepLabel);
   const bar = document.createElement("div");
   bar.className = "self-step-bar";
   CATEGORIES.forEach((cat, i)=>{
     const seg = document.createElement("button");
     seg.type = "button";
-    seg.className = "self-step-seg" + (i < mySelfStep ? " done" : i === mySelfStep ? " current" : "");
+    seg.className = "self-step-seg" + (i < appState.mySelfStep ? " done" : i === appState.mySelfStep ? " current" : "");
     seg.title = cat.label;
     seg.setAttribute("aria-label", `${cat.label}へ移る`);
     seg.onclick = ()=> goStep(i);
@@ -4028,28 +4013,28 @@ function renderMySelfEval(){
   stepper.appendChild(bar);
   card.appendChild(stepper);
 
-  const tableWrap = buildScoreChipTable(pd.selfScores, {onChange: markDirty, cats: [CATEGORIES[mySelfStep]]});
+  const tableWrap = buildScoreChipTable(pd.selfScores, {onChange: markDirty, cats: [CATEGORIES[appState.mySelfStep]]});
   if(mySelfStepDir) tableWrap.classList.add(mySelfStepDir > 0 ? "step-in-next" : "step-in-prev");
   mySelfStepDir = 0; // 他の端末の更新などによる描き直しでは動かさない
   card.appendChild(tableWrap);
 
   const saveRow = document.createElement("div");
   saveRow.className = "sticky-actions";
-  const isLast = mySelfStep === stepCount - 1;
-  if(mySelfStep > 0){
+  const isLast = appState.mySelfStep === stepCount - 1;
+  if(appState.mySelfStep > 0){
     const backBtn = document.createElement("button");
     backBtn.className = "primary";
     backBtn.style.background = "var(--muted)";
     backBtn.style.marginLeft = "0"; // 「戻る」は左、「次へ」「提出」は右に置く
     backBtn.textContent = "戻る";
-    backBtn.onclick = ()=> goStep(mySelfStep - 1);
+    backBtn.onclick = ()=> goStep(appState.mySelfStep - 1);
     saveRow.appendChild(backBtn);
   }
   if(!isLast){ // 手順の番号は上に出ているので、ここは1行に収まるようボタンだけにする
     const nextBtn = document.createElement("button");
     nextBtn.className = "primary";
-    nextBtn.textContent = `次へ:${CATEGORIES[mySelfStep+1].label}`;
-    nextBtn.onclick = ()=> goStep(mySelfStep + 1);
+    nextBtn.textContent = `次へ:${CATEGORIES[appState.mySelfStep+1].label}`;
+    nextBtn.onclick = ()=> goStep(appState.mySelfStep + 1);
     saveRow.appendChild(nextBtn);
     card.appendChild(saveRow);
     wrap.appendChild(card);
@@ -4061,14 +4046,14 @@ function renderMySelfEval(){
   saveRow.appendChild(note);
   const saveBtn = document.createElement("button");
   saveBtn.className = "primary";
-  saveBtn.textContent = `${periodName(mySelfPeriod)}の自己評価を提出する`;
+  saveBtn.textContent = `${periodName(appState.mySelfPeriod)}の自己評価を提出する`;
   saveBtn.onclick = async ()=>{
     pd.selfSubmitted = true;
     clearDirty();
     if(!(await saveState())) return; // 保存できなかったら、この画面に残る(保存失敗の案内が出る)
-    myPagePeriod = mySelfPeriod;
-    mySelfStep = 0; // 次に開いたときは最初の手順から
-    activeTab = "myPage";
+    appState.myPagePeriod = appState.mySelfPeriod;
+    appState.mySelfStep = 0; // 次に開いたときは最初の手順から
+    appState.activeTab = "myPage";
     render();
   };
   saveRow.appendChild(saveBtn);
@@ -4531,8 +4516,8 @@ function startApp(){
       if(prev[d] !== val[d]){ delete shiftDataCache[d]; changed = true; }
     });
     if(!changed) return;
-    shiftDateListCache = Object.keys(val).sort();
-    if(["shifts","ninebox"].includes(activeTab)) requestRender();
+    appState.shiftDateListCache = Object.keys(val).sort();
+    if(["shifts","ninebox"].includes(appState.activeTab)) requestRender();
   });
 
   // 変更履歴をリアルタイム購読(本体とは独立して増減する。読めるのは管理者・評価者だけ)

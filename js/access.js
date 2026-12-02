@@ -6,8 +6,8 @@
 import { get, onValue, ref, update } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 import { db, STORE_ID, auth } from "./firebase.js?v=20261202b";
 import { entriesOf } from "./model.js?v=20261202c";
-import { codeIndexRef, membersRef } from "./store.js?v=20261202b";
-import { appState } from "./app-state.js?v=20261202";
+import { codeIndexRef, membersRef } from "./store.js?v=20261202c";
+import { appState } from "./app-state.js?v=20261202b";
 
 export function getLoginCode(){
   const email = auth.currentUser?.email || "";
