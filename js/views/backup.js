@@ -1,6 +1,7 @@
 /* バックアップの一覧と復元(管理者のみ。スタッフマスタの中に出る)(リファクタリング回4の7。2026-12-02 に js/main.js からそのまま移した)。
    main.js とお互いに読み込み合っている。このファイルのいちばん外側(関数の外)では main.js の名前を使わない(読み込みの途中で、まだ用意できていないことがある)。
-   変えたら、main.js の読み込み(views/backup.js?v=)を新しくし、main.js も変わったことになるので index.html と views/ の main.js?v= も新しくする("main.js?v=" で探す) */
+   変えたら、main.js の読み込み(views/backup.js?v=)を新しくし、main.js も変わったことになるので index.html と views/ の main.js?v= も新しくする("main.js?v=" で探す)
+   このファイルの中で、stores/.../ats/deletedStaff/{id}・meta/years のパスを直接組み立てている(store.js の外にあるパス)。パスを変える前に利用者の承認を得る */
 import { ref, set, get } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 import { toRecord, staffArrayFromMap, normalizeLegacyStaff } from "../model.js?v=20261202e";
 import { db, STORE_ID } from "../firebase.js?v=20261202d";

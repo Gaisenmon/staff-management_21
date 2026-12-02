@@ -17,7 +17,7 @@ import { getLoginCode, memberRoleOf, determineAccess, resolveCurrentPersonName, 
 import { esc, safeColor, showToast, setSyncStatus, showModal, markDirty, clearDirty } from "./ui.js?v=20261202d";
 /* 画面・保存・権限の判定で共有する、書き換えられる値(state など)の入れ物。appState.state のように読み書きする */
 import { appState } from "./app-state.js?v=20261202c";
-/* 画面ごとのファイル(js/views/)。?v= はそのファイルを変えるたびに新しくし、main.js も変わったことになるので index.html の main.js?v= も上げる */
+/* 画面ごとのファイル(js/views/)。?v= はそのファイルを変えるたびに新しくし、main.js も変わったことになるので index.html と views/ の main.js?v= も上げる("main.js?v=" で探す) */
 import { renderGuideline } from "./views/guideline.js?v=20261202";
 import { renderHistory } from "./views/history.js?v=20261202b";
 import { renderMyNotes } from "./views/notes.js?v=20261202";
