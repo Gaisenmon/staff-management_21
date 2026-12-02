@@ -17,7 +17,8 @@ import { getLoginCode, memberRoleOf, determineAccess, resolveCurrentPersonName, 
 import { esc, safeColor, showToast, setSyncStatus, showModal, markDirty, clearDirty } from "./ui.js?v=20261202d";
 /* 画面・保存・権限の判定で共有する、書き換えられる値(state など)の入れ物。appState.state のように読み書きする */
 import { appState } from "./app-state.js?v=20261202c";
-/* 画面ごとのファイル(js/views/)。?v= はそのファイルを変えるたびに新しくし、main.js も変わったことになるので index.html と views/ の main.js?v= も上げる("main.js?v=" で探す) */
+/* 画面ごとのファイル(js/views/)。?v= はそのファイルを変えるたびに、読み込んでいる所(ほかの画面のファイルから読み込まれることもある。"○○.js?v=" で探す)をすべて新しくする。
+   読み込む側の画面のファイルも変わったことになるので、ここのその画面の ?v= も上げ、main.js も変わったことになるので index.html と views/ の main.js?v= も上げる("main.js?v=" で探す) */
 import { renderGuideline } from "./views/guideline.js?v=20261202";
 import { renderHistory } from "./views/history.js?v=20261202c";
 import { renderMyNotes } from "./views/notes.js?v=20261202b";
@@ -915,7 +916,7 @@ function renderView(){
   if(appState.activeTab==="history")    main.appendChild(renderHistory());
 }
 
-/* ---------- 複数の画面で使う部品(スタッフの検索欄・カテゴリの色・評価入力の変更前の写し・サーバー上の期間データ) ---------- */
+/* ---------- 複数の画面で使う部品(スタッフの検索欄・カテゴリの色・評価入力の変更前の写し・サーバー上の期間データ・点数表) ---------- */
 /* 名前で絞り込める検索欄。プルダウンだと人数が多い時に探しづらいための代替。
    input+datalistではなく自前でドロップダウンパネルを描画している(iOS Safariでdatalistの候補が
    ほぼ表示されない/不安定という問題があるため、どの端末でも同じ見た目・動きになるようにした)。 */
@@ -978,9 +979,6 @@ export function serverPeriod(staffId, year, period){
   const pd = s?.yearData?.[year]?.[period];
   return pd ? JSON.parse(JSON.stringify(pd)) : null;
 }
-
-/* ============================== ATS評価-個人(紙の評価票と同じ形で、4期間を横並びに表示。閲覧専用) ============================== */
-/* ---------- 個人タブ用:カテゴリ別達成率・店舗平均・SVGチャート ---------- */
 /* 評価入力・自己評価で共通の点数表(チップ)。
    チップ押下時にrender()を呼ぶと画面全体が再構築され横スクロール位置が戻るため、
    値の更新とその行の見た目だけをその場で切り替え、追加処理はonChangeに任せる。 */
@@ -1022,6 +1020,9 @@ export function buildScoreChipTable(scores, {locked=false, onChange=()=>{}, cats
   });
   return list;
 }
+
+/* ============================== ATS評価-個人(紙の評価票と同じ形で、4期間を横並びに表示。閲覧専用) ============================== */
+/* ---------- 個人タブ用:カテゴリ別達成率・店舗平均・SVGチャート ---------- */
 function storeItemAvgPct(year, period, item){
   const relevantStaff = appState.state.staff.filter(s=>
     s.isEvaluatee && s.status==="active" && s.yearData[year] && itemAppliesToStaff(item, s)
