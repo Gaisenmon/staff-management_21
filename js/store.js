@@ -10,7 +10,7 @@
 import { get, ref, runTransaction, set, update } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 import { db, STORE_ID } from "./firebase.js?v=20261202c";
 import { INITIAL_YEAR, jstParts, sameVal, merge3, profileOf, notesToMap, toRecord, entriesOf, staffArrayFromMap, migrateStaffObj } from "./model.js?v=20261202d";
-import { isCurrentUserAdmin, isPrivilegedUser } from "./access.js?v=20261202d";
+import { isCurrentUserAdmin, isPrivilegedUser } from "./access.js?v=20261202e";
 import { showToast, showModal, markDirty, clearDirty } from "./ui.js?v=20261202c";
 import { appState } from "./app-state.js?v=20261202c";
 
