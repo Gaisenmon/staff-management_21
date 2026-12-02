@@ -6,7 +6,7 @@ import { saveState } from "../store.js?v=20261202e";
 import { currentStaffObj } from "../access.js?v=20261202e";
 import { esc, markDirty, clearDirty } from "../ui.js?v=20261202d";
 import { appState } from "../app-state.js?v=20261202c";
-import { guardedNavigate, renderPeriodButtons, advancePeriod, previousPeriodRef, periodLabel, render, CAT_CLASS, serverPeriod, freshResults, seenKey, resultPrint, resultNews, markSeen } from "../main.js?v=20261202c";
+import { guardedNavigate, renderPeriodButtons, advancePeriod, previousPeriodRef, periodLabel, render, CAT_CLASS, serverPeriod, freshResults, seenKey, resultPrint, resultNews, markSeen } from "../main.js?v=20261202d";
 
 /* ============================== マイページ(一般スタッフ専用) ============================== */
 let myGoalSnapshot = "";

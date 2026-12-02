@@ -5,7 +5,7 @@ import { periodName, emptyPeriods } from "../model.js?v=20261202e";
 import { currentStaffObj } from "../access.js?v=20261202e";
 import { esc } from "../ui.js?v=20261202d";
 import { appState } from "../app-state.js?v=20261202c";
-import { renderPeriodButtons, previousPeriodRef, render, buildStaffSearchInput, renderGrowthNotes, freshNoteIds, assigneeNoteNews, markSeen } from "../main.js?v=20261202c";
+import { renderPeriodButtons, previousPeriodRef, render, buildStaffSearchInput, renderGrowthNotes, freshNoteIds, assigneeNoteNews, markSeen } from "../main.js?v=20261202d";
 
 /* ============================== 目標・教育 ============================== */
 export function renderGoalTraining(){

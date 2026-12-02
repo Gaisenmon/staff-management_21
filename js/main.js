@@ -19,12 +19,12 @@ import { esc, safeColor, showToast, setSyncStatus, showModal, markDirty, clearDi
 import { appState } from "./app-state.js?v=20261202c";
 /* 画面ごとのファイル(js/views/)。?v= はそのファイルを変えるたびに新しくし、main.js も変わったことになるので index.html と views/ の main.js?v= も上げる("main.js?v=" で探す) */
 import { renderGuideline } from "./views/guideline.js?v=20261202";
-import { renderHistory } from "./views/history.js?v=20261202b";
-import { renderMyNotes } from "./views/notes.js?v=20261202";
-import { renderMyPage } from "./views/mypage.js?v=20261202";
-import { openEntryFor, renderHomeAdmin, renderHomeGeneral } from "./views/home.js?v=20261202";
-import { renderBackupCard } from "./views/backup.js?v=20261202";
-import { renderGoalTraining } from "./views/goal.js?v=20261202";
+import { renderHistory } from "./views/history.js?v=20261202c";
+import { renderMyNotes } from "./views/notes.js?v=20261202b";
+import { renderMyPage } from "./views/mypage.js?v=20261202b";
+import { openEntryFor, renderHomeAdmin, renderHomeGeneral } from "./views/home.js?v=20261202b";
+import { renderBackupCard } from "./views/backup.js?v=20261202b";
+import { renderGoalTraining } from "./views/goal.js?v=20261202b";
 
 document.getElementById("login-store").textContent = `${STORE_NAME}:続けるにはログインが必要です`; // 同じページで複数の店舗を開くので、どの店舗かをログイン前に見せる
 
@@ -630,7 +630,6 @@ function renderViewSwitch(){
     box.appendChild(b);
   });
 }
-let dashboardFilter = "all";      // all | hall | kitchen
 
 function renderTabs(){
   const nav = document.getElementById("tabs");
@@ -913,9 +912,74 @@ function renderView(){
   if(appState.activeTab==="history")    main.appendChild(renderHistory());
 }
 
+/* ---------- 複数の画面で使う部品(スタッフの検索欄・カテゴリの色・評価入力の変更前の写し・サーバー上の期間データ) ---------- */
+/* 名前で絞り込める検索欄。プルダウンだと人数が多い時に探しづらいための代替。
+   input+datalistではなく自前でドロップダウンパネルを描画している(iOS Safariでdatalistの候補が
+   ほぼ表示されない/不安定という問題があるため、どの端末でも同じ見た目・動きになるようにした)。 */
+export function buildStaffSearchInput(visibleStaff, selectedId, onSelect){
+  const STATUS_LABEL = {active:"", leave:"(休職)", resigned:"(退職)"};
+  const labelFor = s => `${s.name}${STATUS_LABEL[s.status]||""}`;
+  const box = document.createElement("div");
+  box.style.cssText = "position:relative;flex:1;";
+  const input = document.createElement("input");
+  input.type = "text";
+  input.placeholder = "名前で検索...";
+  input.autocomplete = "off";
+  const current = visibleStaff.find(s=>s.id===selectedId);
+  input.value = current ? labelFor(current) : "";
+  box.appendChild(input);
+
+  const panel = document.createElement("div");
+  panel.style.cssText = "position:absolute;top:100%;left:0;right:0;background:#fff;border:1px solid var(--line);border-radius:8px;margin-top:4px;max-height:260px;overflow-y:auto;z-index:30;box-shadow:0 8px 24px rgba(0,0,0,0.14);display:none;";
+  box.appendChild(panel);
+
+  function renderPanel(filterText){
+    const q = (filterText||"").trim().toLowerCase();
+    const matches = visibleStaff.filter(s=> !q || labelFor(s).toLowerCase().includes(q));
+    panel.innerHTML = "";
+    if(matches.length===0){
+      const empty = document.createElement("div");
+      empty.style.cssText = "padding:10px 14px;color:var(--muted);font-size:13px;";
+      empty.textContent = "該当するスタッフがいません";
+      panel.appendChild(empty);
+    } else {
+      matches.forEach(s=>{
+        const item = document.createElement("div");
+        item.textContent = labelFor(s);
+        item.style.cssText = "padding:9px 14px;font-size:13.5px;cursor:pointer;";
+        item.onmouseenter = ()=>{ item.style.background = "var(--cream)"; };
+        item.onmouseleave = ()=>{ item.style.background = ""; };
+        // blurより先に発火させたいのでmousedownで拾う(タッチ操作でも同様に発火する)
+        item.onmousedown = (e)=>{
+          e.preventDefault();
+          input.value = labelFor(s);
+          panel.style.display = "none";
+          onSelect(s.id);
+        };
+        panel.appendChild(item);
+      });
+    }
+    panel.style.display = "block";
+  }
+
+  input.oninput = ()=> renderPanel(input.value);
+  input.onfocus = ()=>{ input.select(); renderPanel(""); };
+  input.onblur = ()=>{ setTimeout(()=>{ panel.style.display = "none"; }, 120); };
+  return box;
+}
+export const CAT_CLASS = {kitchen:"cat-kitchen", hall:"cat-hall", special:"cat-special", shift:"cat-shift", attitude:"cat-attitude"};
+export const editSnapshots = {}; // key: `${staffId}:${period}` -> 直近保存時点のperiodDataのコピー(履歴の差分計算用)
+/* サーバー上の(=最後に全員で共有された)その期間のデータ */
+export function serverPeriod(staffId, year, period){
+  const s = (appState.lastServerCore?.staff||[]).find(x=>x.id===staffId);
+  const pd = s?.yearData?.[year]?.[period];
+  return pd ? JSON.parse(JSON.stringify(pd)) : null;
+}
+
 /* ---------- ATS評価ダッシュボード ---------- */
 const sortState = { col:"code", dir:"asc" };
 let dashboardShowInactive = false;
+let dashboardFilter = "all";      // all | hall | kitchen
 /* ---------- CSVエクスポート共通ヘルパー ---------- */
 function downloadCSV(filename, rows){
   const csv = rows.map(row => row.map(csvEscape).join(",")).join("\r\n");
@@ -1200,73 +1264,8 @@ function renderDashboard(){
 
 /* ---------- ATS評価入力(紙の評価票と同じ表レイアウト・4期間分の履歴を保持) ---------- */
 let entryAdvanced = false; // 「保存して次へ」「確定」で次の人へ移った直後の1回の描画だけ true(送り込みの動きを付ける)
-let editingStaffId = null; // スタッフマスタでの編集中スタッフID(再描画をまたいで保持する必要があるためトップレベル)
-/* 名前で絞り込める検索欄。プルダウンだと人数が多い時に探しづらいための代替。
-   input+datalistではなく自前でドロップダウンパネルを描画している(iOS Safariでdatalistの候補が
-   ほぼ表示されない/不安定という問題があるため、どの端末でも同じ見た目・動きになるようにした)。 */
-export function buildStaffSearchInput(visibleStaff, selectedId, onSelect){
-  const STATUS_LABEL = {active:"", leave:"(休職)", resigned:"(退職)"};
-  const labelFor = s => `${s.name}${STATUS_LABEL[s.status]||""}`;
-  const box = document.createElement("div");
-  box.style.cssText = "position:relative;flex:1;";
-  const input = document.createElement("input");
-  input.type = "text";
-  input.placeholder = "名前で検索...";
-  input.autocomplete = "off";
-  const current = visibleStaff.find(s=>s.id===selectedId);
-  input.value = current ? labelFor(current) : "";
-  box.appendChild(input);
-
-  const panel = document.createElement("div");
-  panel.style.cssText = "position:absolute;top:100%;left:0;right:0;background:#fff;border:1px solid var(--line);border-radius:8px;margin-top:4px;max-height:260px;overflow-y:auto;z-index:30;box-shadow:0 8px 24px rgba(0,0,0,0.14);display:none;";
-  box.appendChild(panel);
-
-  function renderPanel(filterText){
-    const q = (filterText||"").trim().toLowerCase();
-    const matches = visibleStaff.filter(s=> !q || labelFor(s).toLowerCase().includes(q));
-    panel.innerHTML = "";
-    if(matches.length===0){
-      const empty = document.createElement("div");
-      empty.style.cssText = "padding:10px 14px;color:var(--muted);font-size:13px;";
-      empty.textContent = "該当するスタッフがいません";
-      panel.appendChild(empty);
-    } else {
-      matches.forEach(s=>{
-        const item = document.createElement("div");
-        item.textContent = labelFor(s);
-        item.style.cssText = "padding:9px 14px;font-size:13.5px;cursor:pointer;";
-        item.onmouseenter = ()=>{ item.style.background = "var(--cream)"; };
-        item.onmouseleave = ()=>{ item.style.background = ""; };
-        // blurより先に発火させたいのでmousedownで拾う(タッチ操作でも同様に発火する)
-        item.onmousedown = (e)=>{
-          e.preventDefault();
-          input.value = labelFor(s);
-          panel.style.display = "none";
-          onSelect(s.id);
-        };
-        panel.appendChild(item);
-      });
-    }
-    panel.style.display = "block";
-  }
-
-  input.oninput = ()=> renderPanel(input.value);
-  input.onfocus = ()=>{ input.select(); renderPanel(""); };
-  input.onblur = ()=>{ setTimeout(()=>{ panel.style.display = "none"; }, 120); };
-  return box;
-}
-let mySelfStepDir = 0;    // 手順を移った直後の1回の描画だけ 1(次へ)/-1(戻る)。送り込む向きに使う
-let nineboxFilter = "all"; // all | hall | kitchen
-export const CAT_CLASS = {kitchen:"cat-kitchen", hall:"cat-hall", special:"cat-special", shift:"cat-shift", attitude:"cat-attitude"};
-export const editSnapshots = {}; // key: `${staffId}:${period}` -> 直近保存時点のperiodDataのコピー(履歴の差分計算用)
 function snapKey(staffId, period){ return `${staffId}:${period}`; }
 const editSnapshotMeta = {}; // key -> {staffId, year, period}
-/* サーバー上の(=最後に全員で共有された)その期間のデータ */
-export function serverPeriod(staffId, year, period){
-  const s = (appState.lastServerCore?.staff||[]).find(x=>x.id===staffId);
-  const pd = s?.yearData?.[year]?.[period];
-  return pd ? JSON.parse(JSON.stringify(pd)) : null;
-}
 /* 他の端末の保存を取り込んだ後、評価入力の「変更前」の基準をサーバーの最新値に合わせる。
    (合わせないと、他の人の変更まで自分の変更として履歴に残ったり、「保存せず移動」で他の人の変更を巻き戻してしまう) */
 function refreshEditBaselines(){
@@ -2045,6 +2044,7 @@ function renderPersonal(){
   return wrap;
 }
 /* ============================== 9BOXマップ ============================== */
+let nineboxFilter = "all"; // all | hall | kitchen
 /* その項目に関係する所属の在籍・被評価者のうち、★基準を満たしている人を返す(単一障害点検出用) */
 /* その項目に関係する所属・雇用区分の在籍・被評価者のうち、★基準を満たしている人を返す(単一障害点検出用)。
    対象母数(relevantCount)も一緒に返す:保持者数だけでなく「対象が何人中何人か」を見るため。 */
@@ -2917,6 +2917,7 @@ async function registerImportedStaff(rows, startFy, startPeriod){
   }
 }
 
+let editingStaffId = null; // スタッフマスタでの編集中スタッフID(再描画をまたいで保持する必要があるためトップレベル)
 function renderStaffAdmin(){
   const wrap = document.createElement("div");
   const h = document.createElement("h2");
@@ -3326,6 +3327,7 @@ function tabBadges(adminView){
 
 /* ============================== 自己評価(一般スタッフ専用) ============================== */
 let selfEvalSnapshot = null;
+let mySelfStepDir = 0;    // 手順を移った直後の1回の描画だけ 1(次へ)/-1(戻る)。送り込む向きに使う
 function renderMySelfEval(){
   const wrap = document.createElement("div");
   const me = currentStaffObj();
