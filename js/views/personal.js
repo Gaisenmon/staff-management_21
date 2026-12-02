@@ -1,7 +1,7 @@
 /* ATS評価-個人の画面(紙の評価票と同じ形で4期間を横並びに表示・グラフ)(リファクタリング回4の15。2026-12-02 に js/main.js からそのまま移した)。
    main.js とお互いに読み込み合っている。このファイルのいちばん外側(関数の外)では main.js の名前を使わない(読み込みの途中で、まだ用意できていないことがある)。
    変えたら、main.js の読み込み(views/personal.js?v=)を新しくし、main.js も変わったことになるので index.html と views/ の main.js?v= も新しくする("main.js?v=" で探す) */
-import { CATEGORIES, PERIODS, periodName, periodFull, scoreClass, totalScore, emptyPeriods, computeTenureText, OPERATION_ITEMS, itemAppliesToStaff } from "../model.js?v=20261202e";
+import { CATEGORIES, PERIODS, periodName, periodFull, scoreClass, totalScore, emptyPeriods, computeTenureText, OPERATION_ITEMS, itemAppliesToStaff } from "../model.js?v=20261202f";
 import { STORE_SHORT } from "../firebase.js?v=20261202d";
 import { esc } from "../ui.js?v=20261202e";
 import { appState } from "../app-state.js?v=20261202d";

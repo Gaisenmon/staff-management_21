@@ -9,7 +9,7 @@
    このファイルを読み込むところは、すべて同じ ?v= を付ける。変えたら、このファイルを読み込んでいるすべてのファイル("store.js?v=" で探す。js/ と js/views/)の ?v= を同じ値に新しくし、読み込む側も変わったことになるので、その読み込み元の ?v= も順に上げる */
 import { get, ref, runTransaction, set, update } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 import { db, STORE_ID } from "./firebase.js?v=20261202d";
-import { INITIAL_YEAR, jstParts, sameVal, merge3, profileOf, notesToMap, toRecord, entriesOf, staffArrayFromMap, migrateStaffObj } from "./model.js?v=20261202e";
+import { INITIAL_YEAR, jstParts, sameVal, merge3, profileOf, notesToMap, toRecord, entriesOf, staffArrayFromMap, migrateStaffObj } from "./model.js?v=20261202f";
 import { isCurrentUserAdmin, isPrivilegedUser } from "./access.js?v=20261202f";
 import { showToast, showModal, markDirty, clearDirty } from "./ui.js?v=20261202e";
 import { appState } from "./app-state.js?v=20261202d";

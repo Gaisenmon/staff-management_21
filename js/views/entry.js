@@ -1,7 +1,7 @@
 /* ATS評価入力の画面(リファクタリング回4の11。2026-12-02 に js/main.js からそのまま移した)。
    main.js とお互いに読み込み合っている。このファイルのいちばん外側(関数の外)では main.js の名前を使わない(読み込みの途中で、まだ用意できていないことがある)。
    変えたら、main.js の読み込み(views/entry.js?v=)を新しくし、main.js も変わったことになるので index.html と views/ の main.js?v= も新しくする("main.js?v=" で探す) */
-import { PERIODS, periodName, periodFull, starCount, totalScore, emptyPeriods, clonePeriod } from "../model.js?v=20261202e";
+import { PERIODS, periodName, periodFull, starCount, totalScore, emptyPeriods, clonePeriod } from "../model.js?v=20261202f";
 import { saveState } from "../store.js?v=20261202f";
 import { currentStaffObj, assignedEvaluatorOf, assigneesOf, evalStatus, isCurrentUserAdmin } from "../access.js?v=20261202f";
 import { esc, showToast, showModal, markDirty, clearDirty } from "../ui.js?v=20261202e";

@@ -3,7 +3,7 @@
    変えたら、main.js の読み込み(views/staffAdmin.js?v=)を新しくし、main.js も変わったことになるので index.html と views/ の main.js?v= も新しくする("main.js?v=" で探す)
    このファイルの中で、stores/{店舗}/ats/deletedStaff/{id} のパスを直接組み立てている(store.js の外にあるパス)。パスを変える前に利用者の承認を得る。 */
 import { ref, set } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
-import { PERIODS, periodName, emptyPeriods, computeCurrentPeriodDefault, importHeaderKey, toHalfDigits, importEmployType, importAffiliation, importDate } from "../model.js?v=20261202e";
+import { PERIODS, periodName, emptyPeriods, computeCurrentPeriodDefault, importHeaderKey, toHalfDigits, importEmployType, importAffiliation, importDate } from "../model.js?v=20261202f";
 import { db, DEFAULT_STORE_ID, STORE_ID, STORE_INFO, STORE_NAME } from "../firebase.js?v=20261202d";
 import { staffRef, snapshotOrAbort, saveState } from "../store.js?v=20261202f";
 import { evaluatorCandidates, assignedEvaluatorOf, isCurrentUserAdmin } from "../access.js?v=20261202f";

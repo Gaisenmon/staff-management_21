@@ -167,7 +167,7 @@ export function computeCurrentPeriodDefault(){
   else { period="1月"; fiscalYear=calYear-1; }                           // 2〜4月:2月評価(11〜1月分)
   return { period, fiscalYear: String(fiscalYear) };
 }
-/* CSV の1項目のエスケープ(「,」「"」改行を含むときは " で囲む)。CSV の書き出し(downloadCSV)は main.js */
+/* CSV の1項目のエスケープ(「,」「"」改行を含むときは " で囲む)。CSV の書き出し(downloadCSV)は views/dashboard.js */
 export function csvEscape(v){
   const s = String(v ?? "");
   if(/[",\n]/.test(s)) return `"${s.replace(/"/g,'""')}"`;

@@ -6,7 +6,7 @@
    読み込む側も変わったことになるので、その読み込み元の ?v= も順に上げる(store.js・views/ の画面・main.js・index.html) */
 import { get, onValue, ref, update } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 import { db, STORE_ID, auth } from "./firebase.js?v=20261202d";
-import { entriesOf } from "./model.js?v=20261202e";
+import { entriesOf } from "./model.js?v=20261202f";
 import { codeIndexRef, membersRef } from "./store.js?v=20261202f";
 import { appState } from "./app-state.js?v=20261202d";
 

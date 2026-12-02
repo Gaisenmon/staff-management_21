@@ -1,7 +1,7 @@
 /* マイページの画面(一般スタッフ)(リファクタリング回4の5。2026-12-02 に js/main.js からそのまま移した)。
    main.js とお互いに読み込み合っている。このファイルのいちばん外側(関数の外)では main.js の名前を使わない(読み込みの途中で、まだ用意できていないことがある)。
    変えたら、main.js の読み込み(views/mypage.js?v=)を新しくし、main.js も変わったことになるので index.html と views/ の main.js?v= も新しくする("main.js?v=" で探す) */
-import { CATEGORIES, PERIODS, periodName, scoreClass, emptyPeriods } from "../model.js?v=20261202e";
+import { CATEGORIES, PERIODS, periodName, scoreClass, emptyPeriods } from "../model.js?v=20261202f";
 import { saveState } from "../store.js?v=20261202f";
 import { currentStaffObj } from "../access.js?v=20261202f";
 import { esc, markDirty, clearDirty } from "../ui.js?v=20261202e";

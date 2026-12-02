@@ -5,16 +5,16 @@
    main.js の名前を使う views/ の画面("main.js?v=" で探す)とはお互いに読み込み合っている。main.js の中身は画面のファイルより後に動くので、
    画面のファイルのいちばん外側(関数の外)では main.js の名前を使わない */
 import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getDatabase, ref, set, get, onValue, runTransaction, update, connectDatabaseEmulator, goOffline, goOnline } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+import { ref, set, get, onValue, update, goOffline, goOnline } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut, createUserWithEmailAndPassword, updatePassword, reauthenticateWithCredential, EmailAuthProvider, connectAuthEmulator } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 /* 計算の部分(画面にもデータベースにも触らないもの)。中身は js/model.js。?v= は model.js を変えるたびに新しくする */
-import { CATEGORIES, ALL_ITEMS, PERIODS, PERIOD_INFO, periodName, periodFull, starAt, scoreClass, starCount, totalScore, formatTotal, emptyScores, emptyPeriods, computeTenureText, computeTenureMonths, INITIAL_YEAR, jstParts, periodEndDate, isBeforeHire, canon, sameVal, isPlainObj, isIdArray, merge3, mergeHistoryForSave, computeCurrentPeriodDefault, csvEscape, affiliationMatches, clonePeriod, categoryPct, OPERATION_ITEMS, affiliationMatchesItem, itemAppliesToStaff, personalAchievementPct, todayISO, isValidShiftDate, timeStrToMinutes, hourLabel, importHeaderKey, toHalfDigits, importEmployType, importAffiliation, importDate, profileOf, notesToMap, notesToArray, toRecord, fromRecord, staffOrder, entriesOf, staffArrayFromMap, migrateStaffObj, defaultCoreState, normalizeLegacyStaff } from "./model.js?v=20261202e";
+import { CATEGORIES, ALL_ITEMS, PERIODS, PERIOD_INFO, periodName, periodFull, emptyPeriods, INITIAL_YEAR, canon, sameVal, isPlainObj, merge3, mergeHistoryForSave, computeCurrentPeriodDefault, toRecord, entriesOf, staffArrayFromMap, defaultCoreState, normalizeLegacyStaff } from "./model.js?v=20261202f";
 /* Firebase の初期化・店舗の設定(js/firebase.js)、データの置き場所と読み書き・保存の本体(js/store.js)、ログインと読める範囲・権限の判定・メンバー表の同期(js/access.js)。?v= は各ファイルを変えるたびに新しくする */
-import { firebaseConfig, USE_EMULATOR, fbApp, db, DEFAULT_STORE_ID, STORE_ID, STORE_INFO, STORE_NAME, STORE_SHORT, auth, LOGIN_DOMAIN, codeToEmail } from "./firebase.js?v=20261202d";
-import { stateRef, historyRef, staffRootRef, staffRef, metaRef, codeIndexRef, BACKUP_KEEP_DAYS, backupRef, backupIndexRef, fetchServerCore, HISTORY_KEEP_DAYS, historyArchiveRef, archiveOldHistory, pruneBackups, deletedStaffRef, membersRef, seenRef, snapshotOrAbort, ensureDailyBackup, migrateCoreState, saveState } from "./store.js?v=20261202f";
-import { getLoginCode, memberRoleOf, determineAccess, resolveCurrentPersonName, currentStaffObj, evaluatorCandidates, assignedEvaluatorOf, activeEvaluatees, assigneesOf, evalStatus, EVAL_STATUS_LABEL, isCurrentUserAdmin, isPrivilegedUser, scheduleMembersSync } from "./access.js?v=20261202f";
+import { USE_EMULATOR, fbApp, db, DEFAULT_STORE_ID, STORE_ID, STORE_NAME, auth, codeToEmail } from "./firebase.js?v=20261202d";
+import { stateRef, historyRef, staffRootRef, staffRef, metaRef, deletedStaffRef, seenRef, snapshotOrAbort, ensureDailyBackup, migrateCoreState, saveState } from "./store.js?v=20261202f";
+import { getLoginCode, determineAccess, resolveCurrentPersonName, currentStaffObj, assigneesOf, isCurrentUserAdmin, isPrivilegedUser, scheduleMembersSync } from "./access.js?v=20261202f";
 /* 画面の共通部品(エスケープ・トースト・確認の小窓・未保存の印など)。中身は js/ui.js */
-import { esc, safeColor, showToast, setSyncStatus, showModal, markDirty, clearDirty } from "./ui.js?v=20261202e";
+import { esc, showToast, setSyncStatus, showModal, clearDirty } from "./ui.js?v=20261202e";
 /* 画面・保存・権限の判定で共有する、書き換えられる値(state など)の入れ物。appState.state のように読み書きする */
 import { appState } from "./app-state.js?v=20261202d";
 /* 画面ごとのファイル(js/views/)。?v= はそのファイルを変えるたびに、読み込んでいる所(ほかの画面のファイルから読み込まれることもある。"○○.js?v=" で探す)をすべて新しくする。
