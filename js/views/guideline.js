@@ -1,6 +1,6 @@
 /* 評価ガイドラインの画面(リファクタリング回4の2。2026-12-02 に js/main.js からそのまま移した)。main.js から読み込まれる(main.js の名前は使っていない)。
    変えたら、main.js の読み込み(views/guideline.js?v=)を新しくし、main.js も変わったことになるので index.html と views/ の main.js?v= も新しくする("main.js?v=" で探す) */
-import { isPrivilegedUser } from "../access.js?v=20261202e";
+import { isPrivilegedUser } from "../access.js?v=20261202f";
 
 /* ============================== 評価ガイドライン ============================== */
 function glCard(title, innerHTML){

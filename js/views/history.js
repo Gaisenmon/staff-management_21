@@ -3,9 +3,9 @@
    変えたら、main.js の読み込み(views/history.js?v=)を新しくし、main.js も変わったことになるので index.html と views/ の main.js?v= も新しくする("main.js?v=" で探す) */
 import { get } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 import { PERIOD_INFO, periodName } from "../model.js?v=20261202e";
-import { historyArchiveRef } from "../store.js?v=20261202e";
-import { appState } from "../app-state.js?v=20261202c";
-import { render } from "../main.js?v=20261202d";
+import { historyArchiveRef } from "../store.js?v=20261202f";
+import { appState } from "../app-state.js?v=20261202d";
+import { render } from "../main.js?v=20261202e";
 
 /* ============================== 変更履歴 ============================== */
 export function renderHistory(){

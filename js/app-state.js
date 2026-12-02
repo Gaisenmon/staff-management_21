@@ -36,7 +36,7 @@ export const appState = {
   entryShowInactive: false,
   entrySelectedPeriod: null, // 初回ロード時に自動設定
   personalChartPeriod: null, // ATS評価-個人のレーダーチャート用(初回ロード時に自動設定)
-  nineboxPeriod: null, // 9BOXマップ用(初回ロード時に自動設定)
+  analysisPeriod: null, // データ分析用(初回ロード時に自動設定)
   myPagePeriod: null, // マイページ用(初回ロード時に自動設定)
   mySelfPeriod: null, // 自己評価・目標設定用(初回ロード時に自動設定)
   mySelfStep: 0, // 自己評価の今の手順(CATEGORIES の番号)。評価時期を変えたり、ホーム・マイページから入ったときは最初に戻す

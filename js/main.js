@@ -11,24 +11,24 @@ import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut, creat
 import { CATEGORIES, ALL_ITEMS, PERIODS, PERIOD_INFO, periodName, periodFull, starAt, scoreClass, starCount, totalScore, formatTotal, emptyScores, emptyPeriods, computeTenureText, computeTenureMonths, INITIAL_YEAR, jstParts, periodEndDate, isBeforeHire, canon, sameVal, isPlainObj, isIdArray, merge3, mergeHistoryForSave, computeCurrentPeriodDefault, csvEscape, affiliationMatches, clonePeriod, categoryPct, OPERATION_ITEMS, affiliationMatchesItem, itemAppliesToStaff, personalAchievementPct, todayISO, isValidShiftDate, timeStrToMinutes, hourLabel, importHeaderKey, toHalfDigits, importEmployType, importAffiliation, importDate, profileOf, notesToMap, notesToArray, toRecord, fromRecord, staffOrder, entriesOf, staffArrayFromMap, migrateStaffObj, defaultCoreState, normalizeLegacyStaff } from "./model.js?v=20261202e";
 /* Firebase の初期化・店舗の設定(js/firebase.js)、データの置き場所と読み書き・保存の本体(js/store.js)、ログインと読める範囲・権限の判定・メンバー表の同期(js/access.js)。?v= は各ファイルを変えるたびに新しくする */
 import { firebaseConfig, USE_EMULATOR, fbApp, db, DEFAULT_STORE_ID, STORE_ID, STORE_INFO, STORE_NAME, STORE_SHORT, auth, LOGIN_DOMAIN, codeToEmail } from "./firebase.js?v=20261202d";
-import { stateRef, historyRef, staffRootRef, staffRef, metaRef, codeIndexRef, BACKUP_KEEP_DAYS, backupRef, backupIndexRef, fetchServerCore, HISTORY_KEEP_DAYS, historyArchiveRef, archiveOldHistory, pruneBackups, deletedStaffRef, membersRef, seenRef, snapshotOrAbort, ensureDailyBackup, migrateCoreState, saveState } from "./store.js?v=20261202e";
-import { getLoginCode, memberRoleOf, determineAccess, resolveCurrentPersonName, currentStaffObj, evaluatorCandidates, assignedEvaluatorOf, activeEvaluatees, assigneesOf, evalStatus, EVAL_STATUS_LABEL, isCurrentUserAdmin, isPrivilegedUser, scheduleMembersSync } from "./access.js?v=20261202e";
+import { stateRef, historyRef, staffRootRef, staffRef, metaRef, codeIndexRef, BACKUP_KEEP_DAYS, backupRef, backupIndexRef, fetchServerCore, HISTORY_KEEP_DAYS, historyArchiveRef, archiveOldHistory, pruneBackups, deletedStaffRef, membersRef, seenRef, snapshotOrAbort, ensureDailyBackup, migrateCoreState, saveState } from "./store.js?v=20261202f";
+import { getLoginCode, memberRoleOf, determineAccess, resolveCurrentPersonName, currentStaffObj, evaluatorCandidates, assignedEvaluatorOf, activeEvaluatees, assigneesOf, evalStatus, EVAL_STATUS_LABEL, isCurrentUserAdmin, isPrivilegedUser, scheduleMembersSync } from "./access.js?v=20261202f";
 /* 画面の共通部品(エスケープ・トースト・確認の小窓・未保存の印など)。中身は js/ui.js */
-import { esc, safeColor, showToast, setSyncStatus, showModal, markDirty, clearDirty } from "./ui.js?v=20261202d";
+import { esc, safeColor, showToast, setSyncStatus, showModal, markDirty, clearDirty } from "./ui.js?v=20261202e";
 /* 画面・保存・権限の判定で共有する、書き換えられる値(state など)の入れ物。appState.state のように読み書きする */
-import { appState } from "./app-state.js?v=20261202c";
+import { appState } from "./app-state.js?v=20261202d";
 /* 画面ごとのファイル(js/views/)。?v= はそのファイルを変えるたびに、読み込んでいる所(ほかの画面のファイルから読み込まれることもある。"○○.js?v=" で探す)をすべて新しくする。
    読み込む側の画面のファイルも変わったことになるので、ここのその画面の ?v= も上げ、main.js も変わったことになるので index.html と views/ の main.js?v= も上げる("main.js?v=" で探す) */
-import { renderGuideline } from "./views/guideline.js?v=20261202";
-import { renderHistory } from "./views/history.js?v=20261202c";
-import { renderMyNotes } from "./views/notes.js?v=20261202b";
-import { renderMyPage } from "./views/mypage.js?v=20261202b";
-import { openEntryFor, renderHomeAdmin, renderHomeGeneral } from "./views/home.js?v=20261202b";
-import { renderBackupCard } from "./views/backup.js?v=20261202b";
-import { renderGoalTraining } from "./views/goal.js?v=20261202b";
-import { renderDashboard } from "./views/dashboard.js?v=20261202";
-import { refreshEditBaselines, renderEntry } from "./views/entry.js?v=20261202";
-import { renderMySelfEval } from "./views/selfEval.js?v=20261202";
+import { renderGuideline } from "./views/guideline.js?v=20261202b";
+import { renderHistory } from "./views/history.js?v=20261202d";
+import { renderMyNotes } from "./views/notes.js?v=20261202c";
+import { renderMyPage } from "./views/mypage.js?v=20261202c";
+import { openEntryFor, renderHomeAdmin, renderHomeGeneral } from "./views/home.js?v=20261202c";
+import { renderBackupCard } from "./views/backup.js?v=20261202c";
+import { renderGoalTraining } from "./views/goal.js?v=20261202c";
+import { renderDashboard } from "./views/dashboard.js?v=20261202b";
+import { refreshEditBaselines, renderEntry } from "./views/entry.js?v=20261202b";
+import { renderMySelfEval } from "./views/selfEval.js?v=20261202b";
 
 document.getElementById("login-store").textContent = `${STORE_NAME}:続けるにはログインが必要です`; // 同じページで複数の店舗を開くので、どの店舗かをログイン前に見せる
 
@@ -589,7 +589,7 @@ export const ADMIN_TABS = [
   {id:"personal",   label:"ATS評価-個人"},
   {id:"entry",      label:"ATS評価入力"},
   {id:"goalTraining", label:"目標・教育"},
-  {id:"ninebox",    label:"データ分析"},
+  {id:"analysis",    label:"データ分析"},
   {id:"shifts",     label:"シフトデータ"},
   {id:"staffAdmin", label:"スタッフマスタ"},
   {id:"guideline",  label:"評価ガイドライン"},
@@ -753,7 +753,7 @@ function applyDefaultYearAndPeriod(){
   appState.dashboardPeriod = period;
   appState.entrySelectedPeriod = period;
   appState.personalChartPeriod = period;
-  appState.nineboxPeriod = period;
+  appState.analysisPeriod = period;
   appState.myPagePeriod = period;
   appState.mySelfPeriod = period;
   appState.goalTrainingPeriod = period;
@@ -909,7 +909,7 @@ function renderView(){
   if(appState.activeTab==="entry")      main.appendChild(renderEntry());
   if(appState.activeTab==="personal")   main.appendChild(renderPersonal());
   if(appState.activeTab==="goalTraining") main.appendChild(renderGoalTraining());
-  if(appState.activeTab==="ninebox")    main.appendChild(renderNinebox());
+  if(appState.activeTab==="analysis")    main.appendChild(renderAnalysis());
   if(appState.activeTab==="shifts")     main.appendChild(renderShifts());
   if(appState.activeTab==="staffAdmin") main.appendChild(renderStaffAdmin());
   if(appState.activeTab==="guideline")  main.appendChild(renderGuideline());
@@ -1382,7 +1382,7 @@ function renderPersonal(){
 
   return wrap;
 }
-/* ============================== データ分析(勤続 × 達成率の散布図) ============================== */
+/* ============================== データ分析(勤続 × 達成率の散布図・★保持者など) ============================== */
 /* 勤続(横軸) × 達成率(縦軸)の散布図。バケツ分け・伸び率の判定は行わず、点をそのままプロットする。 */
 function buildScatterSVG(points){
   const width=760, height=440, pad={top:16, right:80, bottom:54, left:60};
@@ -1422,7 +1422,7 @@ function buildScatterSVG(points){
     ${axisTitles}${yGrid}${xGrid.join("")}${axisLines}${dots}
   </svg>`;
 }
-let nineboxFilter = "all"; // all | hall | kitchen
+let analysisFilter = "all"; // all | hall | kitchen
 /* その項目に関係する所属の在籍・被評価者のうち、★基準を満たしている人を返す(単一障害点検出用) */
 /* その項目に関係する所属・雇用区分の在籍・被評価者のうち、★基準を満たしている人を返す(単一障害点検出用)。
    対象母数(relevantCount)も一緒に返す:保持者数だけでなく「対象が何人中何人か」を見るため。 */
@@ -1453,12 +1453,12 @@ const ANALYSIS_MODULES = [
     id: "tenureScatter",
     label: "勤続 × 達成率 散布図",
     render(){
-      const targets = appState.state.staff.filter(s=> s.isEvaluatee && s.status==="active" && affiliationMatches(s.affiliation, nineboxFilter));
+      const targets = appState.state.staff.filter(s=> s.isEvaluatee && s.status==="active" && affiliationMatches(s.affiliation, analysisFilter));
       const plotted = [];
       const unclassified = [];
       targets.forEach(st=>{
         const yd = st.yearData[appState.selectedYear];
-        const pd = yd ? yd[appState.nineboxPeriod] : null;
+        const pd = yd ? yd[appState.analysisPeriod] : null;
         if(!pd){ unclassified.push({staff:st, reason:"データなし"}); return; }
         if(pd.exempt){ unclassified.push({staff:st, reason:"評価対象外"}); return; }
         const months = computeTenureMonths(st.hireDate);
@@ -1500,9 +1500,9 @@ const ANALYSIS_MODULES = [
       const container = document.createElement("div");
 
       const rows = OPERATION_ITEMS
-        .filter(it => itemVisibleForFilter(it, nineboxFilter))
+        .filter(it => itemVisibleForFilter(it, analysisFilter))
         .map(it => {
-          const { holders, relevantCount } = itemStarHolders(it, appState.selectedYear, appState.nineboxPeriod);
+          const { holders, relevantCount } = itemStarHolders(it, appState.selectedYear, appState.analysisPeriod);
           return { item: it, holders, relevantCount };
         })
         .filter(r => r.relevantCount > 0)
@@ -1543,7 +1543,7 @@ const analysisOpenState = {}; // {[moduleId]: boolean} 未設定(undefined)は�
 
 
 
-function renderNinebox(){
+function renderAnalysis(){
   const wrap = document.createElement("div");
   const titleRow = document.createElement("div");
   titleRow.className = "title-row";
@@ -1557,13 +1557,13 @@ function renderNinebox(){
   [{id:"all",label:"全て"},{id:"hall",label:"ホール"},{id:"kitchen",label:"キッチン"}].forEach(f=>{
     const b = document.createElement("button");
     b.textContent = f.label;
-    b.className = nineboxFilter===f.id ? "active" : "";
-    b.onclick = ()=>{ nineboxFilter = f.id; render(); };
+    b.className = analysisFilter===f.id ? "active" : "";
+    b.onclick = ()=>{ analysisFilter = f.id; render(); };
     filterBtns.appendChild(b);
   });
   titleRow.appendChild(filterBtns);
   wrap.appendChild(titleRow);
-  wrap.appendChild(renderPeriodButtons(appState.nineboxPeriod, (p)=>{ appState.nineboxPeriod = p; render(); }));
+  wrap.appendChild(renderPeriodButtons(appState.analysisPeriod, (p)=>{ appState.analysisPeriod = p; render(); }));
 
   ANALYSIS_MODULES.forEach(mod=>{
     const modCard = document.createElement("div");
@@ -1775,7 +1775,7 @@ function buildShiftGridSVG(shiftData){
 /* シフト×スキル充足チェック。データ分析タブではなくシフトデータタブに表示する。
    開店準備(9-10時)・閉店後片付け(22時)は営業時間外の作業なのでチェック対象から除外する。 */
 const SKILL_CHECK_EXCLUDED_HOURS = [9, 10, 22];
-// 不足ポジション検知専用の年度・時期(データ分析タブのnineboxPeriodとは独立させ、
+// 不足ポジション検知専用の年度・時期(データ分析タブのanalysisPeriodとは独立させ、
 // タブをまたいで判定基準がこっそり変わらないようにする)。初回はnullでrenderShiftSkillCheck内で初期化。
 let shiftSkillYear = null;
 let shiftSkillPeriod = null;
@@ -2937,7 +2937,7 @@ function startApp(){
     });
     if(!changed) return;
     appState.shiftDateListCache = Object.keys(val).sort();
-    if(["shifts","ninebox"].includes(appState.activeTab)) requestRender();
+    if(["shifts","analysis"].includes(appState.activeTab)) requestRender();
   });
 
   // 変更履歴をリアルタイム購読(本体とは独立して増減する。読めるのは管理者・評価者だけ)

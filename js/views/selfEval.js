@@ -2,11 +2,11 @@
    main.js とお互いに読み込み合っている。このファイルのいちばん外側(関数の外)では main.js の名前を使わない(読み込みの途中で、まだ用意できていないことがある)。
    変えたら、main.js の読み込み(views/selfEval.js?v=)を新しくし、main.js も変わったことになるので index.html と views/ の main.js?v= も新しくする("main.js?v=" で探す) */
 import { CATEGORIES, periodName, periodFull, emptyScores, emptyPeriods } from "../model.js?v=20261202e";
-import { saveState } from "../store.js?v=20261202e";
-import { currentStaffObj } from "../access.js?v=20261202e";
-import { esc, markDirty, clearDirty } from "../ui.js?v=20261202d";
-import { appState } from "../app-state.js?v=20261202c";
-import { guardedNavigate, renderPeriodButtons, render, serverPeriod, buildScoreChipTable } from "../main.js?v=20261202d";
+import { saveState } from "../store.js?v=20261202f";
+import { currentStaffObj } from "../access.js?v=20261202f";
+import { esc, markDirty, clearDirty } from "../ui.js?v=20261202e";
+import { appState } from "../app-state.js?v=20261202d";
+import { guardedNavigate, renderPeriodButtons, render, serverPeriod, buildScoreChipTable } from "../main.js?v=20261202e";
 
 /* ============================== 自己評価(一般スタッフ専用) ============================== */
 let selfEvalSnapshot = null;

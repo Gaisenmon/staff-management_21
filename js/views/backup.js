@@ -5,10 +5,10 @@
 import { ref, set, get } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 import { toRecord, staffArrayFromMap, normalizeLegacyStaff } from "../model.js?v=20261202e";
 import { db, STORE_ID } from "../firebase.js?v=20261202d";
-import { staffRootRef, BACKUP_KEEP_DAYS, backupRef, backupIndexRef, snapshotOrAbort, migrateCoreState, saveState } from "../store.js?v=20261202e";
-import { esc, showToast, showModal, clearDirty } from "../ui.js?v=20261202d";
-import { appState } from "../app-state.js?v=20261202c";
-import { logGenericChange, render, editSnapshots } from "../main.js?v=20261202d";
+import { staffRootRef, BACKUP_KEEP_DAYS, backupRef, backupIndexRef, snapshotOrAbort, migrateCoreState, saveState } from "../store.js?v=20261202f";
+import { esc, showToast, showModal, clearDirty } from "../ui.js?v=20261202e";
+import { appState } from "../app-state.js?v=20261202d";
+import { logGenericChange, render, editSnapshots } from "../main.js?v=20261202e";
 
 /* ---------- バックアップからの復元(管理者のみ) ---------- */
 let backupIndexCache = null;   // {key: meta}

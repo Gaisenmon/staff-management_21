@@ -2,10 +2,10 @@
    main.js とお互いに読み込み合っている。このファイルのいちばん外側(関数の外)では main.js の名前を使わない(読み込みの途中で、まだ用意できていないことがある)。
    変えたら、読み込んでいる所(main.js のほか、画面のファイルからも読み込まれる。"home.js?v=" で探す)をすべて同じ値に新しくし、読み込む側の画面のファイルも変わったことになるので main.js の views/○○.js?v= も上げ、main.js も変わったことになるので index.html と views/ の main.js?v= も新しくする("main.js?v=" で探す) */
 import { periodName, periodFull, emptyPeriods } from "../model.js?v=20261202e";
-import { currentStaffObj, evaluatorCandidates, assignedEvaluatorOf, activeEvaluatees, assigneesOf, evalStatus, EVAL_STATUS_LABEL, isCurrentUserAdmin } from "../access.js?v=20261202e";
-import { esc } from "../ui.js?v=20261202d";
-import { appState } from "../app-state.js?v=20261202c";
-import { guardedNavigate, ADMIN_TABS, GENERAL_TABS, renderPeriodButtons, render, resultNews, unseenNotes, assigneeNoteNews, selfNews } from "../main.js?v=20261202d";
+import { currentStaffObj, evaluatorCandidates, assignedEvaluatorOf, activeEvaluatees, assigneesOf, evalStatus, EVAL_STATUS_LABEL, isCurrentUserAdmin } from "../access.js?v=20261202f";
+import { esc } from "../ui.js?v=20261202e";
+import { appState } from "../app-state.js?v=20261202d";
+import { guardedNavigate, ADMIN_TABS, GENERAL_TABS, renderPeriodButtons, render, resultNews, unseenNotes, assigneeNoteNews, selfNews } from "../main.js?v=20261202e";
 
 /* ============================== ホーム画面 ============================== */
 function menuGrid(items){
@@ -50,7 +50,7 @@ function homeTitle(text){
 }
 const ADMIN_MENU_DESC = {
   dashboard:"全員の点数と確定状況を一覧で見る", personal:"1人の推移とグラフを見る", entry:"点数・コメント・目標をつける",
-  goalTraining:"目標とチャットを見る・書く", ninebox:"勤続と達成率・★保持者を分析", shifts:"日別シフトの取り込み",
+  goalTraining:"目標とチャットを見る・書く", analysis:"勤続と達成率・★保持者を分析", shifts:"日別シフトの取り込み",
   staffAdmin:"スタッフ・評価者・担当の管理", guideline:"評価の基準とルール", history:"誰がいつ何を変えたか",
 };
 const GENERAL_MENU_DESC = {

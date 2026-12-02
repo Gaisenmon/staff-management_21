@@ -2,7 +2,7 @@
    文字のエスケープ、色の確かめ、トースト、同期の表示、確認の小窓(showModal)、未保存の印(markDirty・clearDirty)。
    変えたら、このファイルを読み込んでいるすべてのファイル("ui.js?v=" で探す。js/ と js/views/)の ?v= を同じ値に新しくし、読み込む側も変わったことになるので、その読み込み元の ?v= も順に上げる */
 import { STORE_NAME } from "./firebase.js?v=20261202d";
-import { appState } from "./app-state.js?v=20261202c";
+import { appState } from "./app-state.js?v=20261202d";
 
 /* 画面の部品(innerHTML)に文字を差し込むときは必ずこれを通す。名前やシフト表の文字などに < " & が入っていても、
    ただの文字として表示する(通さないと表示が崩れたり、悪意のある文字列が動いたりする)。
