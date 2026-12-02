@@ -21,6 +21,7 @@ import { appState } from "./app-state.js?v=20261202c";
 import { renderGuideline } from "./views/guideline.js?v=20261202";
 import { renderHistory } from "./views/history.js?v=20261202b";
 import { renderMyNotes } from "./views/notes.js?v=20261202";
+import { renderMyPage } from "./views/mypage.js?v=20261202";
 
 document.getElementById("login-store").textContent = `${STORE_NAME}:続けるにはログインが必要です`; // 同じページで複数の店舗を開くので、どの店舗かをログイン前に見せる
 
@@ -556,7 +557,7 @@ function diffAndLog(staffObj, year, period, before, after){
 /* ============================== 未保存ガード ==============================
    評価入力・自己評価・マイページの目標で、保存していない変更がある状態で画面を離れようとしたら確認する。
    (editingFormは入力欄にフォーカスしただけでもONになるため、未保存の判定には別のフラグを使う) */
-function guardedNavigate(go, onStay){
+export function guardedNavigate(go, onStay){
   if(!appState.unsaved || !appState.leaveGuard){ go(); return; }
   const g = appState.leaveGuard;
   showModal("保存していない変更があります。", async ()=>{
@@ -651,7 +652,7 @@ function renderTabs(){
     nav.appendChild(b);
   });
 }
-function renderPeriodButtons(selected, onSelect, marks){
+export function renderPeriodButtons(selected, onSelect, marks){
   const row = document.createElement("div");
   row.className = "period-row";
   const lbl = document.createElement("span");
@@ -688,7 +689,7 @@ function isPeriodFullyConfirmed(fiscalYear, period){
 }
 /* 時期を1つ先に進める。「1月」の次は翌年度の「4月」だが、翌年度がまだ作られていない場合は
    進めようがないので、そのまま(変化なし)を返す。 */
-function advancePeriod(fiscalYear, period){
+export function advancePeriod(fiscalYear, period){
   const idx = PERIODS.indexOf(period);
   if(idx < PERIODS.length-1){
     return { period: PERIODS[idx+1], fiscalYear };
@@ -702,14 +703,14 @@ function advancePeriod(fiscalYear, period){
 /* 「1つ前の評価時期」を返す(1月の前は前年度の10月)。前年度自体が存在しない場合はnull。
    目標は「設定した期間の次の期間に対する目標」として扱うため、
    「今の期間の目標を振り返る」には1つ前の期間に設定された目標を見に行く必要がある。 */
-function previousPeriodRef(fiscalYear, period){
+export function previousPeriodRef(fiscalYear, period){
   const idx = PERIODS.indexOf(period);
   if(idx > 0) return { period: PERIODS[idx-1], fiscalYear };
   const prevYear = String(Number(fiscalYear)-1);
   if(appState.state.years.includes(prevYear)) return { period: PERIODS[PERIODS.length-1], fiscalYear: prevYear };
   return null;
 }
-function periodLabel(ref, currentFiscalYear){
+export function periodLabel(ref, currentFiscalYear){
   if(!ref) return "";
   return ref.fiscalYear===currentFiscalYear ? periodName(ref.period) : `${ref.fiscalYear}年度${periodName(ref.period)}`;
 }
@@ -1253,12 +1254,12 @@ function buildStaffSearchInput(visibleStaff, selectedId, onSelect){
 }
 let mySelfStepDir = 0;    // 手順を移った直後の1回の描画だけ 1(次へ)/-1(戻る)。送り込む向きに使う
 let nineboxFilter = "all"; // all | hall | kitchen
-const CAT_CLASS = {kitchen:"cat-kitchen", hall:"cat-hall", special:"cat-special", shift:"cat-shift", attitude:"cat-attitude"};
+export const CAT_CLASS = {kitchen:"cat-kitchen", hall:"cat-hall", special:"cat-special", shift:"cat-shift", attitude:"cat-attitude"};
 const editSnapshots = {}; // key: `${staffId}:${period}` -> 直近保存時点のperiodDataのコピー(履歴の差分計算用)
 function snapKey(staffId, period){ return `${staffId}:${period}`; }
 const editSnapshotMeta = {}; // key -> {staffId, year, period}
 /* サーバー上の(=最後に全員で共有された)その期間のデータ */
-function serverPeriod(staffId, year, period){
+export function serverPeriod(staffId, year, period){
   const s = (appState.lastServerCore?.staff||[]).find(x=>x.id===staffId);
   const pd = s?.yearData?.[year]?.[period];
   return pd ? JSON.parse(JSON.stringify(pd)) : null;
@@ -3401,7 +3402,7 @@ let seenMarkedInRender = false;
 let mySeen = null;             // 自分の「見た」記録(null=まだ読み込んでいない。その間は何も光らせない)
 let seenSubscribedId = null;
 let freshTab = null;           // 開いている間はNEWを残すための記録(タブを移ると消える)
-const freshResults = new Map(); // 年度|時期 → "new" | "updated"
+export const freshResults = new Map(); // 年度|時期 → "new" | "updated"
 export const freshNoteIds = new Set();
 function fingerprint(v){
   const str = canon(v);
@@ -3409,12 +3410,12 @@ function fingerprint(v){
   for(let i=0;i<str.length;i++) h = ((h<<5) + h + str.charCodeAt(i)) | 0;
   return (h>>>0).toString(36);
 }
-const seenKey = (...parts)=> parts.join("|");
+export const seenKey = (...parts)=> parts.join("|");
 function resultVisible(pd){ return !!(pd && pd.confirmed && pd.selfSubmitted && !pd.exempt); }
-function resultPrint(pd){ return fingerprint({scores:pd.scores||{}, bonus:pd.bonus??0, comment:pd.comment||"", evaluatorGoal:pd.evaluatorGoal||""}); }
+export function resultPrint(pd){ return fingerprint({scores:pd.scores||{}, bonus:pd.bonus??0, comment:pd.comment||"", evaluatorGoal:pd.evaluatorGoal||""}); }
 function selfPrint(pd){ return fingerprint(pd.selfScores||{}); }
 /* 自分の結果で、まだ見ていないもの { 時期: "new" | "updated" } */
-function resultNews(me, year){
+export function resultNews(me, year){
   const out = {};
   if(!mySeen || !me || !me.isEvaluatee) return out;
   PERIODS.forEach(p=>{
@@ -3719,193 +3720,6 @@ function renderHomeGeneral(){
   menuCard.innerHTML = `<div class="home-card-title" style="margin-bottom:12px;">メニュー</div>`;
   menuCard.appendChild(menuGrid(GENERAL_TABS.filter(t=>t.id!=="home").map(t=>({id:t.id, label:t.label, desc:GENERAL_MENU_DESC[t.id]||""}))));
   wrap.appendChild(menuCard);
-  return wrap;
-}
-
-/* ============================== マイページ(一般スタッフ専用) ============================== */
-let myGoalSnapshot = "";
-function renderMyPage(){
-  const wrap = document.createElement("div");
-  const me = currentStaffObj();
-  if(!me){
-    wrap.innerHTML = `<div class="card"><div class="empty">ログイン中のスタッフ情報が見つかりませんでした。</div></div>`;
-    return wrap;
-  }
-  if(!me.yearData[appState.selectedYear]) me.yearData[appState.selectedYear] = emptyPeriods();
-  const pd = me.yearData[appState.selectedYear][appState.myPagePeriod];
-
-  const titleRow = document.createElement("div");
-  titleRow.className = "title-row";
-  const h = document.createElement("h2");
-  h.className = "title";
-  h.textContent = `${me.name}さんのマイページ(${appState.selectedYear}年度)`;
-  titleRow.appendChild(h);
-  wrap.appendChild(titleRow);
-  const news = resultNews(me, appState.selectedYear);
-  const curKey = seenKey(appState.selectedYear, appState.myPagePeriod);
-  if(news[appState.myPagePeriod]){ // 開いた時点で既読にする。表示中はNEWを残す
-    freshResults.set(curKey, news[appState.myPagePeriod]);
-    markSeen("results", curKey, resultPrint(pd));
-  }
-  const marks = {...news};
-  PERIODS.forEach(p=>{ const f = freshResults.get(seenKey(appState.selectedYear, p)); if(f) marks[p] = f; });
-  wrap.appendChild(renderPeriodButtons(appState.myPagePeriod, (p)=> guardedNavigate(()=>{ appState.myPagePeriod = p; render(); }), marks));
-
-  // 自己評価を出し、かつ評価者が確定するまでは中身を見せない(順序を守ってバイアスを避けつつ、
-  // 未確定の書きかけスコアが見えて後で食い違う事態も避ける)
-  const unlocked = pd.selfSubmitted && pd.confirmed;
-  if(!unlocked){
-    const lockedCard = document.createElement("div");
-    lockedCard.className = "card";
-    lockedCard.style.cssText = "text-align:center;padding:40px 20px;";
-    const reason = !pd.selfSubmitted
-      ? "自己評価を提出すると、評価者の確定後に見られるようになります。"
-      : "評価者による確定を待っています。確定されると自動的に見られるようになります。";
-    lockedCard.innerHTML = `
-      <div style="font-size:16px;font-weight:800;color:var(--ember-dark);margin-bottom:10px;">${periodName(appState.myPagePeriod)}はまだ見られません</div>
-      <div style="font-size:13.5px;color:var(--muted);margin-bottom:20px;">${reason}</div>
-    `;
-    if(!pd.selfSubmitted){
-      const gotoBtn = document.createElement("button");
-      gotoBtn.className = "primary";
-      gotoBtn.textContent = "自己評価を入力する";
-      gotoBtn.onclick = ()=>{ appState.mySelfPeriod = appState.myPagePeriod; appState.mySelfStep = 0; appState.activeTab = "mySelfEval"; render(); };
-      lockedCard.appendChild(gotoBtn);
-    }
-    wrap.appendChild(lockedCard);
-    return wrap;
-  }
-
-  const fresh = freshResults.get(curKey);
-  if(fresh){
-    const nb = document.createElement("div");
-    nb.className = "news-banner" + (fresh==="updated" ? " upd" : "");
-    nb.innerHTML = fresh==="updated"
-      ? `<span class="new-tag upd">更新</span>${periodName(appState.myPagePeriod)}の評価が確定後に更新されました。内容を確認してください。`
-      : `<span class="new-tag">NEW</span>${periodName(appState.myPagePeriod)}の結果が出ました。`;
-    wrap.appendChild(nb);
-  }
-
-  // 1) 評価者からのコメント
-  const commentCard = document.createElement("div");
-  commentCard.className = "card";
-  commentCard.innerHTML = `
-    <div class="home-card-title" style="margin-bottom:6px;">評価者からのコメント</div>
-    <div style="font-size:14px;white-space:pre-wrap;line-height:1.7;">${pd.comment ? esc(pd.comment) : '<span style="color:var(--muted);">(コメントはありません)</span>'}</div>
-  `;
-  wrap.appendChild(commentCard);
-
-  // 2) 自己評価とズレた項目だけを抜き出す
-  const diffs = [];
-  CATEGORIES.forEach(cat=> cat.items.forEach(it=>{
-    const v = pd.scores[it.name] ?? 0;
-    const sv = pd.selfScores?.[it.name] ?? 0;
-    if(v !== sv) diffs.push({it, v, sv});
-  }));
-  const diffCard = document.createElement("div");
-  diffCard.className = "card";
-  diffCard.innerHTML = `<div class="home-card-title">自己評価とのズレ${diffs.length ? `(${diffs.length}項目)` : ""}</div>
-    <div class="home-card-sub">${diffs.length ? "自分がつけた点数と、評価者がつけた点数が違った項目です。" : "自己評価と評価者の点数は、すべての項目で一致しました。"}</div>`;
-  diffs.forEach(d=>{
-    const up = d.v > d.sv;
-    const row = document.createElement("div");
-    row.className = "diff-row";
-    row.innerHTML = `<span class="nm">${d.it.name}</span>
-      <span class="val">自分 ${d.sv}/${d.it.max}</span><span class="arrow">→</span>
-      <span class="val strong ${up ? "up" : "down"}">評価者 ${d.v}/${d.it.max}</span>`;
-    diffCard.appendChild(row);
-  });
-  wrap.appendChild(diffCard);
-
-  // 3) 全項目の点数(普段は折りたたむ)
-  const tableCard = document.createElement("details");
-  tableCard.className = "card fold-card";
-  tableCard.innerHTML = `<summary class="home-card-title">${periodName(appState.myPagePeriod)}の全項目の点数を見る</summary>`;
-  const tableWrap = document.createElement("div");
-  tableWrap.className = "table-wrap";
-  tableWrap.style.marginTop = "12px";
-  const table = document.createElement("table");
-  table.className = "pcard-table pcard-table-compare";
-  table.innerHTML = `<thead><tr><th colspan="2" class="item-col-head">評価項目</th><th>評価者</th><th>自己評価</th></tr></thead>`;
-  const tbody = document.createElement("tbody");
-  CATEGORIES.forEach(cat=>{
-    cat.items.forEach((it, idx)=>{
-      const tr = document.createElement("tr");
-      if(idx===0){
-        const catTd = document.createElement("td");
-        catTd.className = "cat-col " + CAT_CLASS[cat.id];
-        catTd.rowSpan = cat.items.length;
-        catTd.textContent = cat.label;
-        tr.appendChild(catTd);
-      }
-      const nameTd = document.createElement("td");
-      nameTd.className = "item-col";
-      nameTd.textContent = it.name;
-      tr.appendChild(nameTd);
-      const v = pd.scores[it.name] ?? 0;
-      const sv = pd.selfScores?.[it.name] ?? 0;
-      const scoreTd = document.createElement("td");
-      scoreTd.innerHTML = `<span class="pcard-score ${scoreClass(v, it.max)}">${v}/${it.max}</span>`;
-      const selfTd = document.createElement("td");
-      selfTd.innerHTML = `<span class="pcard-score ${scoreClass(sv, it.max)}">${sv}/${it.max}</span>`;
-      tr.appendChild(scoreTd);
-      tr.appendChild(selfTd);
-      tbody.appendChild(tr);
-    });
-  });
-  table.appendChild(tbody);
-  tableWrap.appendChild(table);
-  tableCard.appendChild(tableWrap);
-  wrap.appendChild(tableCard);
-
-  // 4) 前回立てた目標の振り返り(どちらも未設定なら出さない)
-  // 目標は「設定した期間の"次"の期間に対する目標」なので、1つ前の期間で設定された目標を表示する。
-  const prevRef = previousPeriodRef(appState.selectedYear, appState.myPagePeriod);
-  const prevPd = prevRef ? me.yearData[prevRef.fiscalYear]?.[prevRef.period] : null;
-  const prevSelfGoal = prevPd?.selfGoal || "";
-  const prevEvaluatorGoal = prevPd?.evaluatorGoal || "";
-  if(prevSelfGoal || prevEvaluatorGoal){
-    const goalCard = document.createElement("div");
-    goalCard.className = "card";
-    goalCard.innerHTML = `
-      <div class="home-card-title" style="margin-bottom:10px;">前回立てた、今回までの目標</div>
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;">
-        ${prevSelfGoal ? `<div><div style="font-size:12px;color:var(--muted);font-weight:700;margin-bottom:4px;">自分の目標</div><div style="font-size:14px;font-weight:700;white-space:pre-wrap;">${esc(prevSelfGoal)}</div></div>` : ""}
-        ${prevEvaluatorGoal ? `<div><div style="font-size:12px;color:var(--muted);font-weight:700;margin-bottom:4px;">評価者からの目標</div><div style="font-size:14px;font-weight:700;white-space:pre-wrap;">${esc(prevEvaluatorGoal)}</div></div>` : ""}
-      </div>
-    `;
-    wrap.appendChild(goalCard);
-  }
-
-  // 5) 次回までの目標を設定する(この期間のselfGoalとして保存し、次の期間で振り返り表示される)
-  const nextRefForGoal = advancePeriod(appState.selectedYear, appState.myPagePeriod);
-  const canAdvance = !(nextRefForGoal.period===appState.myPagePeriod && nextRefForGoal.fiscalYear===appState.selectedYear);
-  const nextLabelForGoal = canAdvance ? periodLabel(nextRefForGoal, appState.selectedYear) : "次回";
-  if(!appState.unsaved) myGoalSnapshot = pd.selfGoal || "";
-  appState.leaveGuard = {
-    save: ()=> saveState(),
-    discard: ()=>{ const sp = serverPeriod(me.id, appState.selectedYear, appState.myPagePeriod); pd.selfGoal = sp ? (sp.selfGoal||"") : myGoalSnapshot; },
-  };
-  const goalSetCard = document.createElement("div");
-  goalSetCard.className = "card";
-  const goalSetHead = document.createElement("label");
-  goalSetHead.textContent = `${nextLabelForGoal}までの目標を設定する`;
-  goalSetCard.appendChild(goalSetHead);
-  const goalSetInput = document.createElement("textarea");
-  goalSetInput.placeholder = "例:レジとドリンカーを一人で回せるようになる";
-  goalSetInput.value = pd.selfGoal || "";
-  goalSetInput.oninput = ()=>{ markDirty(); pd.selfGoal = goalSetInput.value; };
-  goalSetCard.appendChild(goalSetInput);
-  const goalSetRow = document.createElement("div");
-  goalSetRow.style.cssText = "margin-top:10px;display:flex;justify-content:flex-end;";
-  const goalSetBtn = document.createElement("button");
-  goalSetBtn.className = "primary";
-  goalSetBtn.textContent = "目標を保存する";
-  goalSetBtn.onclick = async ()=>{ clearDirty(); await saveState(); };
-  goalSetRow.appendChild(goalSetBtn);
-  goalSetCard.appendChild(goalSetRow);
-  wrap.appendChild(goalSetCard);
-
   return wrap;
 }
 
