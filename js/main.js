@@ -2,7 +2,7 @@
    画面を views/ に分けるとき、画面のファイルがここから必要なものを読み込めるようにするため(index.html の中の script は、ほかのファイルから読み込めない)。
    読み込むのは index.html と、main.js の名前を使う views/ の画面("main.js?v=" で探す)。変えたら、それらの main.js?v= をすべて同じ値に新しくし、
    その画面のファイルも変わったことになるので、ここの views/○○.js?v= も新しくする。
-   main.js の名前を使う views/ の画面(今は history.js)とはお互いに読み込み合っている。main.js の中身は画面のファイルより後に動くので、
+   main.js の名前を使う views/ の画面("main.js?v=" で探す)とはお互いに読み込み合っている。main.js の中身は画面のファイルより後に動くので、
    画面のファイルのいちばん外側(関数の外)では main.js の名前を使わない */
 import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getDatabase, ref, set, get, onValue, runTransaction, update, connectDatabaseEmulator, goOffline, goOnline } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
@@ -19,7 +19,8 @@ import { esc, safeColor, showToast, setSyncStatus, showModal, markDirty, clearDi
 import { appState } from "./app-state.js?v=20261202c";
 /* 画面ごとのファイル(js/views/)。?v= はそのファイルを変えるたびに新しくし、main.js も変わったことになるので index.html の main.js?v= も上げる */
 import { renderGuideline } from "./views/guideline.js?v=20261202";
-import { renderHistory } from "./views/history.js?v=20261202";
+import { renderHistory } from "./views/history.js?v=20261202b";
+import { renderMyNotes } from "./views/notes.js?v=20261202";
 
 document.getElementById("login-store").textContent = `${STORE_NAME}:続けるにはログインが必要です`; // 同じページで複数の店舗を開くので、どの店舗かをログイン前に見せる
 
@@ -1755,7 +1756,7 @@ function buildPersonalRadarSVG(labels, individualPct, avgPct){
    一言メモのときと同じ。メモタブ(本人)と目標・教育(評価者)の両方から同じ内容を読み書きする。 */
 let editingNoteId = null; // 編集中のメッセージID(再描画をまたいで保持)
 const chatDrafts = {};    // 送信前の入力(スタッフidごと)。ほかの人の書き込みで画面が描き直されても消えないように
-function renderGrowthNotes(staffObj, opts = {}){
+export function renderGrowthNotes(staffObj, opts = {}){
   const card = document.createElement("div");
   card.className = "card";
   const isSelf = currentStaffObj()?.id === staffObj.id;
@@ -3401,7 +3402,7 @@ let mySeen = null;             // 自分の「見た」記録(null=まだ読み�
 let seenSubscribedId = null;
 let freshTab = null;           // 開いている間はNEWを残すための記録(タブを移ると消える)
 const freshResults = new Map(); // 年度|時期 → "new" | "updated"
-const freshNoteIds = new Set();
+export const freshNoteIds = new Set();
 function fingerprint(v){
   const str = canon(v);
   let h = 5381;
@@ -3425,7 +3426,7 @@ function resultNews(me, year){
   return out;
 }
 function othersNotes(me){ return (me?.growthNotes||[]).filter(n=> n.author !== me.name); }
-function unseenNotes(me){ return (mySeen && me) ? othersNotes(me).filter(n=> !mySeen.notes?.[n.id]) : []; }
+export function unseenNotes(me){ return (mySeen && me) ? othersNotes(me).filter(n=> !mySeen.notes?.[n.id]) : []; }
 /* (評価者)担当の人が自分でチャットに書いた、まだ見ていないメッセージ [{staff, note}]。
    ほかの評価者・管理者の書き込みでは光らせない(担当の評価者だけに知らせる、という利用者の決定)。
    この機能を入れる前の書き込みまで新着にならないよう、ASSIGNEE_NOTE_NEWS_SINCE と既読記録の開始より前のものは数えない */
@@ -3445,7 +3446,7 @@ function selfNews(me, year, period){
     return pd && pd.selfSubmitted && mySeen.selfs?.[seenKey(year, period, s.id)] !== selfPrint(pd);
   });
 }
-function markSeen(group, key, val){
+export function markSeen(group, key, val){
   const me = currentStaffObj();
   if(!me || !mySeen) return;
   if(mySeen[group]?.[key] === val) return;
@@ -4029,23 +4030,6 @@ function renderMySelfEval(){
   card.appendChild(saveRow);
 
   wrap.appendChild(card);
-  return wrap;
-}
-
-/* ============================== メモ(一般スタッフ専用) ============================== */
-function renderMyNotes(){
-  const wrap = document.createElement("div");
-  const me = currentStaffObj();
-  if(!me){
-    wrap.innerHTML = `<div class="card"><div class="empty">ログイン中のスタッフ情報が見つかりませんでした。</div></div>`;
-    return wrap;
-  }
-  const h = document.createElement("h2");
-  h.className = "title";
-  h.textContent = "チャット";
-  wrap.appendChild(h);
-  unseenNotes(me).forEach(n=>{ freshNoteIds.add(n.id); markSeen("notes", n.id, 1); });
-  wrap.appendChild(renderGrowthNotes(me, {fresh: freshNoteIds}));
   return wrap;
 }
 

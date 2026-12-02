@@ -5,7 +5,7 @@ import { get } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-databas
 import { PERIOD_INFO, periodName } from "../model.js?v=20261202e";
 import { historyArchiveRef } from "../store.js?v=20261202e";
 import { appState } from "../app-state.js?v=20261202c";
-import { render } from "../main.js?v=20261202b";
+import { render } from "../main.js?v=20261202c";
 
 /* ============================== 変更履歴 ============================== */
 export function renderHistory(){
