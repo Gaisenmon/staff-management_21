@@ -1417,7 +1417,7 @@ function tryFirstRender(){
 }
 
 // ---- データ本体の購読(段階3:スタッフ1人ずつ)。誰かが保存すると全員の画面に自動反映される ----
-// 下の値は起動の中だけで使う(startApp は1回しか動かない)
+// 下の値は、起動で始めた購読(とその取り直し reloadStateFromServer)の中だけで使う。startApp は1回しか動かないので、ファイルの中の値にしてある
 let access = {mode:"pending"};
 let staffMapCache = null, metaCache = null, nullHandled = false;
 function composeAndHandle(){
@@ -1460,7 +1460,7 @@ function subscribeCoreData(){
     showBlockingMessage(`通信エラーで読み込めませんでした。<br>通信状況を確認して、ページを読み込み直してください。`);
   });
 }
-/* 届いたデータ本体を、手元に入れる(最初の1回と、2回目以降で分ける) */
+/* 届いたデータ本体を、手元に入れる(最初の画面を出す前と後で分ける) */
 function handleRemoteState(val){
   if(val === null){
     handleEmptyRemote();
@@ -1500,7 +1500,7 @@ function handleEmptyRemote(){
     saveState();
   }).catch(e=>{ console.error(e); showAccessDenied(); });
 }
-/* 2回目以降:手元の未保存の変更(評価入力中の点数など)は残したまま、他の端末の変更だけを取り込む */
+/* 最初の画面を出したあと:手元の未保存の変更(評価入力中の点数など)は残したまま、他の端末の変更だけを取り込む */
 function mergeRemoteState(migrated){
   const latestCore = {staff: migrated.staff, years: migrated.years};
   const mergedStaff = merge3(appState.lastServerCore?.staff, appState.state.staff, latestCore.staff);
