@@ -197,7 +197,7 @@ const STATUS_META = {
 };
 const PILL_STYLE = "background:#fff;border:1px solid var(--line);color:var(--muted);border-radius:20px;padding:5px 14px;font-size:11.5px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap;";
 
-/* 画面全体の組み立て(回4の20(2026-12-03)で、長かったこの関数を、画面の区切りごとの関数に分けた。動きは変えていない) */
+/* 画面全体の組み立て(回4の21(2026-12-03)で、長かったこの関数を、画面の区切りごとの関数に分けた。動きは変えていない) */
 export function renderStaffAdmin(){
   const wrap = document.createElement("div");
   const h = document.createElement("h2");
