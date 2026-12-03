@@ -1,4 +1,4 @@
-/* スタッフマスタの画面(店舗のスタッフの取り込みを含む。バックアップの一覧と復元は backup.js)(リファクタリング回4の18。2026-12-02 に js/main.js からそのまま移した)。
+/* スタッフマスタの画面(店舗のスタッフの取り込みを含む。バックアップの一覧と復元は backup.js)(リファクタリング回4の18。2026-12-02 に js/main.js からそのまま移した。回4の21(2026-12-03)で、長い renderStaffAdmin を画面の区切りごとの関数に分けた)。
    main.js とお互いに読み込み合っている。このファイルのいちばん外側(関数の外)では main.js の名前を使わない(読み込みの途中で、まだ用意できていないことがある)。
    変えたら、読み込んでいる所("staffAdmin.js?v=" で探す。main.js のことも、ほかの画面のファイルのこともある)をすべて同じ値に新しくし、読み込む側のファイルも変わったことになるので、その読み込み元の ?v= も同じように新しくする(最後は index.html と views/ の main.js?v=。"main.js?v=" で探す)
    このファイルの中で、stores/{店舗}/ats/deletedStaff/{id} のパスを直接組み立てている(store.js の外にあるパス)。パスを変える前に利用者の承認を得る。 */
@@ -190,6 +190,14 @@ async function registerImportedStaff(rows, startFy, startPeriod){
 }
 
 let editingStaffId = null; // スタッフマスタでの編集中スタッフID(再描画をまたいで保持する必要があるためトップレベル)
+const STATUS_META = {
+  active:   {label:"在籍", style:"background:var(--green-bg);color:var(--green);"},
+  leave:    {label:"休職", style:"background:var(--amber-bg);color:var(--amber);"},
+  resigned: {label:"退職", style:"background:#FBE4E1;color:#B23A2E;"},
+};
+const PILL_STYLE = "background:#fff;border:1px solid var(--line);color:var(--muted);border-radius:20px;padding:5px 14px;font-size:11.5px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap;";
+
+/* 画面全体の組み立て(回4の20(2026-12-03)で、長かったこの関数を、画面の区切りごとの関数に分けた。動きは変えていない) */
 export function renderStaffAdmin(){
   const wrap = document.createElement("div");
   const h = document.createElement("h2");
@@ -208,7 +216,18 @@ export function renderStaffAdmin(){
   // 新しい店舗の立ち上げ:Excelからスタッフをまとめて登録(千葉NT以外で、まだ管理者しかいない店舗だけ)
   if(STORE_ID !== DEFAULT_STORE_ID && storeHasOnlyAdmins()) wrap.appendChild(renderStoreImportCard());
 
-  // 新規追加フォーム
+  wrap.appendChild(buildAddStaffCard());
+  // 編集フォームは表のセルに入れると表のレイアウトが崩れるため、表とは別の独立したカードとして、一覧の上に出す
+  const editingStaff = appState.state.staff.find(s=>s.id===editingStaffId);
+  if(editingStaff) wrap.appendChild(buildEditStaffCard(editingStaff));
+  wrap.appendChild(buildStaffListCard());
+  wrap.appendChild(renderBackupCard());
+
+  return wrap;
+}
+
+/* 新規追加フォーム */
+function buildAddStaffCard(){
   const addCard = document.createElement("div");
   addCard.className = "card";
   addCard.innerHTML = `<div style="font-weight:800;font-size:15px;margin-bottom:12px;">新規スタッフを追加</div>`;
@@ -244,36 +263,17 @@ export function renderStaffAdmin(){
     render();
   };
   addCard.appendChild(addBtn);
-  wrap.appendChild(addCard);
+  return addCard;
+}
 
-// 一覧・在籍/休職/退職の切り替え・編集
-const STATUS_META = {
-    active:   {label:"在籍", style:"background:var(--green-bg);color:var(--green);"},
-    leave:    {label:"休職", style:"background:var(--amber-bg);color:var(--amber);"},
-    resigned: {label:"退職", style:"background:#FBE4E1;color:#B23A2E;"},
-  };
-  const listCard = document.createElement("div");
-  listCard.className = "card";
-  listCard.innerHTML = `<div style="font-weight:800;font-size:15px;margin-bottom:12px;">スタッフ一覧(${appState.state.staff.filter(s=>s.status==="active").length}名在籍)</div>`;
-  const bulkTargets = canBulkLogin() ? bulkLoginTargets() : [];
-  if(bulkTargets.length > 0){
-    const bulkBtn = document.createElement("button");
-    bulkBtn.className = "btn-ghost";
-    bulkBtn.style.marginBottom = "12px";
-    bulkBtn.textContent = `未設定の${bulkTargets.length}人のログインをまとめて作成`;
-    bulkBtn.onclick = openBulkLoginModal;
-    listCard.appendChild(bulkBtn);
-  }
-
-  // 編集フォームは表のセルに入れると表のレイアウトが崩れるため、表とは別の独立したカードとして出す
-  const editingStaff = appState.state.staff.find(s=>s.id===editingStaffId);
-  if(editingStaff){
-    const editCard = document.createElement("div");
-    editCard.className = "card";
-    editCard.innerHTML = `<div style="font-weight:800;font-size:15px;margin-bottom:12px;">${esc(editingStaff.name)}さんを編集</div>`;
-    const form = document.createElement("div");
-    form.className = "edit-form";
-    form.innerHTML = `
+/* 1人の編集フォーム(一覧の「編集」で開く) */
+function buildEditStaffCard(editingStaff){
+  const editCard = document.createElement("div");
+  editCard.className = "card";
+  editCard.innerHTML = `<div style="font-weight:800;font-size:15px;margin-bottom:12px;">${esc(editingStaff.name)}さんを編集</div>`;
+  const form = document.createElement("div");
+  form.className = "edit-form";
+  form.innerHTML = `
       <div class="row2">
         <div style="flex:2;"><label>氏名</label><input class="se-name" type="text" value="${esc(editingStaff.name)}"></div>
         <div style="flex:1;"><label>社員CD</label><input class="se-code" type="text" value="${esc(editingStaff.code)}"></div>
@@ -301,54 +301,75 @@ const STATUS_META = {
         <button class="primary se-save">保存</button>
       </div>
     `;
-    form.querySelector(".se-cancel").onclick = ()=>{ editingStaffId = null; render(); };
-    form.querySelector(".se-delete").onclick = ()=>{
-      if(editingStaff.name === appState.currentPersonName){ showToast("ログイン中の自分自身は削除できません"); return; }
-      showModal(`${editingStaff.name}さんを削除します。過去の評価データ・チャットも一緒に消えます。よろしいですか?\n(削除の直前の状態はバックアップに残るので、間違えた場合はスタッフマスタ下の「バックアップ」から戻せます)`, async ()=>{
-        const delId = String(editingStaff.id);
-        if(!(await snapshotOrAbort(`スタッフ削除の前(${editingStaff.name})`))) return;
-        appState.deletedStaffIds.add(delId);
-        try{
-          await set(ref(db, `stores/${STORE_ID}/ats/deletedStaff/${delId}`), {name: editingStaff.name, code: editingStaff.code || "", ts: new Date().toISOString(), by: appState.currentPersonName || ""});
-        }catch(e){ console.error("削除記録の保存に失敗", e); }
-        try{ await set(staffRef(delId), null); }catch(e){ console.error("スタッフのレコードの削除に失敗", e); } // 削除の直前の状態はバックアップに残っている
-        logGenericChange(editingStaff.name, "スタッフ", "登録あり", "削除");
-        appState.state.staff = appState.state.staff.filter(s=>s.id!==editingStaff.id);
-        editingStaffId = null;
-        saveState();
-        render();
-      }, {confirmLabel:"削除する"});
-    };
-    form.querySelector(".se-save").onclick = ()=>{
-      const newName = form.querySelector(".se-name").value.trim();
-      const newCode = form.querySelector(".se-code").value.trim();
-      if(!newName || !newCode){ showToast("氏名と社員CDは必須です"); return; }
-      if(appState.state.staff.some(s=>s.id!==editingStaff.id && String(s.code)===String(newCode))){
-        showToast(`社員CD ${newCode} は既に使われています`); return;
-      }
-      editingStaff.name = newName;
-      if(String(editingStaff.code) !== String(newCode) && editingStaff.hasLogin){
-        // ログインIDは社員CDそのものなので、新しい社員CDのアカウントはまだ無い。
-        // 設定済みのままだと、アカウントの無い社員CDがメンバー表に載ってしまうため、未設定に戻す
-        editingStaff.hasLogin = false;
-        showToast("社員CDを変えたので、ログインを設定し直してください");
-      }
-      editingStaff.code = newCode;
-      editingStaff.employType = form.querySelector(".se-type").value;
-      editingStaff.affiliation = form.querySelector(".se-aff").value;
-      editingStaff.hireDate = form.querySelector(".se-hire").value || null;
-      editingStaff.isEvaluatee = editingStaff.employType !== "社員" && !editingStaff.isSystemAdmin;
-      const newStatus = form.querySelector(".se-status").value;
-      if(newStatus !== editingStaff.status){
-        logGenericChange(editingStaff.name, "状態", STATUS_META[editingStaff.status]?.label || editingStaff.status, STATUS_META[newStatus]?.label || newStatus);
-        editingStaff.status = newStatus;
-      }
-      editingStaffId = null;
-      saveState();
-      render();
-    };
-    editCard.appendChild(form);
-    wrap.appendChild(editCard);
+  form.querySelector(".se-cancel").onclick = ()=>{ editingStaffId = null; render(); };
+  form.querySelector(".se-delete").onclick = ()=> deleteStaff(editingStaff);
+  form.querySelector(".se-save").onclick = ()=> saveStaffEdit(editingStaff, form);
+  editCard.appendChild(form);
+  return editCard;
+}
+
+/* 編集フォームの「このスタッフを削除」 */
+function deleteStaff(editingStaff){
+  if(editingStaff.name === appState.currentPersonName){ showToast("ログイン中の自分自身は削除できません"); return; }
+  showModal(`${editingStaff.name}さんを削除します。過去の評価データ・チャットも一緒に消えます。よろしいですか?\n(削除の直前の状態はバックアップに残るので、間違えた場合はスタッフマスタ下の「バックアップ」から戻せます)`, async ()=>{
+    const delId = String(editingStaff.id);
+    if(!(await snapshotOrAbort(`スタッフ削除の前(${editingStaff.name})`))) return;
+    appState.deletedStaffIds.add(delId);
+    try{
+      await set(ref(db, `stores/${STORE_ID}/ats/deletedStaff/${delId}`), {name: editingStaff.name, code: editingStaff.code || "", ts: new Date().toISOString(), by: appState.currentPersonName || ""});
+    }catch(e){ console.error("削除記録の保存に失敗", e); }
+    try{ await set(staffRef(delId), null); }catch(e){ console.error("スタッフのレコードの削除に失敗", e); } // 削除の直前の状態はバックアップに残っている
+    logGenericChange(editingStaff.name, "スタッフ", "登録あり", "削除");
+    appState.state.staff = appState.state.staff.filter(s=>s.id!==editingStaff.id);
+    editingStaffId = null;
+    saveState();
+    render();
+  }, {confirmLabel:"削除する"});
+}
+
+/* 編集フォームの「保存」 */
+function saveStaffEdit(editingStaff, form){
+  const newName = form.querySelector(".se-name").value.trim();
+  const newCode = form.querySelector(".se-code").value.trim();
+  if(!newName || !newCode){ showToast("氏名と社員CDは必須です"); return; }
+  if(appState.state.staff.some(s=>s.id!==editingStaff.id && String(s.code)===String(newCode))){
+    showToast(`社員CD ${newCode} は既に使われています`); return;
+  }
+  editingStaff.name = newName;
+  if(String(editingStaff.code) !== String(newCode) && editingStaff.hasLogin){
+    // ログインIDは社員CDそのものなので、新しい社員CDのアカウントはまだ無い。
+    // 設定済みのままだと、アカウントの無い社員CDがメンバー表に載ってしまうため、未設定に戻す
+    editingStaff.hasLogin = false;
+    showToast("社員CDを変えたので、ログインを設定し直してください");
+  }
+  editingStaff.code = newCode;
+  editingStaff.employType = form.querySelector(".se-type").value;
+  editingStaff.affiliation = form.querySelector(".se-aff").value;
+  editingStaff.hireDate = form.querySelector(".se-hire").value || null;
+  editingStaff.isEvaluatee = editingStaff.employType !== "社員" && !editingStaff.isSystemAdmin;
+  const newStatus = form.querySelector(".se-status").value;
+  if(newStatus !== editingStaff.status){
+    logGenericChange(editingStaff.name, "状態", STATUS_META[editingStaff.status]?.label || editingStaff.status, STATUS_META[newStatus]?.label || newStatus);
+    editingStaff.status = newStatus;
+  }
+  editingStaffId = null;
+  saveState();
+  render();
+}
+
+/* スタッフ一覧(在籍/休職/退職・権限・評価担当・ログインの設定) */
+function buildStaffListCard(){
+  const listCard = document.createElement("div");
+  listCard.className = "card";
+  listCard.innerHTML = `<div style="font-weight:800;font-size:15px;margin-bottom:12px;">スタッフ一覧(${appState.state.staff.filter(s=>s.status==="active").length}名在籍)</div>`;
+  const bulkTargets = canBulkLogin() ? bulkLoginTargets() : [];
+  if(bulkTargets.length > 0){
+    const bulkBtn = document.createElement("button");
+    bulkBtn.className = "btn-ghost";
+    bulkBtn.style.marginBottom = "12px";
+    bulkBtn.textContent = `未設定の${bulkTargets.length}人のログインをまとめて作成`;
+    bulkBtn.onclick = openBulkLoginModal;
+    listCard.appendChild(bulkBtn);
   }
 
   const tableWrap = document.createElement("div");
@@ -357,129 +378,143 @@ const STATUS_META = {
   table.innerHTML = `<thead><tr><th class="name-col sm-sticky">氏名</th><th>権限</th><th>評価担当</th><th>状態</th><th>雇用区分</th><th>所属</th><th>社員CD</th><th>入社日</th><th>ログイン</th><th style="text-align:right;">操作</th></tr></thead>`;
   const tbody = document.createElement("tbody");
   const activeEvaluators = evaluatorCandidates();
-  const pillStyle = "background:#fff;border:1px solid var(--line);color:var(--muted);border-radius:20px;padding:5px 14px;font-size:11.5px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap;";
   [...appState.state.staff].sort((a,b)=> Number(a.code)-Number(b.code)).forEach(st=>{
-    const tr = document.createElement("tr");
-    const meta = STATUS_META[st.status] || STATUS_META.active;
-    tr.innerHTML = `<td class="name-col sm-sticky" style="${st.hasLogin ? "" : "color:var(--muted);"}">${esc(st.name)}</td>`;
-    // 権限:押すとON/OFFが切り替わるラベル
-    const roleTd = document.createElement("td");
-    const roleWrap = document.createElement("div");
-    roleWrap.style.cssText = "display:inline-flex;gap:5px;";
-    [{key:"isAdmin", label:"管理者", field:"管理者権限"}, {key:"isEvaluator", label:"評価者", field:"評価者"}].forEach(r=>{
-      const b = document.createElement("button");
-      b.className = "role-chip" + (st[r.key] ? " on" : "");
-      b.textContent = r.label;
-      b.title = st[r.key] ? `${r.label}から外す` : `${r.label}にする`;
-      b.onclick = ()=>{
-        const cur = appState.state.staff.find(s=>s.id===st.id);
-        if(!cur) return;
-        if(r.key==="isAdmin" && cur[r.key] && cur.name===appState.currentPersonName){ showToast("自分自身の管理者権限は外せません"); return; }
-        cur[r.key] = !cur[r.key];
-        logGenericChange(cur.name, r.field, cur[r.key] ? "なし" : "あり", cur[r.key] ? "あり" : "なし");
-        saveState();
-        render();
-      };
-      roleWrap.appendChild(b);
-    });
-    roleTd.appendChild(roleWrap);
-    tr.appendChild(roleTd);
+    tbody.appendChild(buildStaffRow(st, activeEvaluators));
+  });
+  table.appendChild(tbody);
+  tableWrap.appendChild(table);
+  listCard.appendChild(tableWrap);
+  return listCard;
+}
 
-    // 評価担当:評価対象の人だけ選べる(社員は対象外)
-    const assignTd = document.createElement("td");
-    if(st.isEvaluatee){
-      const sel = document.createElement("select");
-      sel.className = "assign-select";
-      const current = assignedEvaluatorOf(st);
-      sel.innerHTML = `<option value="">未割り当て</option>` + activeEvaluators.filter(ev=>ev.id!==st.id).map(ev=>`<option value="${esc(ev.id)}">${esc(ev.name)}</option>`).join("");
-      sel.value = current ? current.id : "";
-      if(!current) sel.classList.add("unset");
-      sel.onchange = ()=>{
-        const cur = appState.state.staff.find(s=>s.id===st.id);
-        if(!cur) return;
-        const before = assignedEvaluatorOf(cur)?.name || "(未割り当て)";
-        cur.assignedEvaluatorId = sel.value;
-        logGenericChange(cur.name, "評価担当", before, assignedEvaluatorOf(cur)?.name || "(未割り当て)");
-        saveState();
-        render();
-      };
-      assignTd.appendChild(sel);
-    } else {
-      assignTd.innerHTML = `<span style="color:var(--gray-ink);font-size:11.5px;">評価対象外</span>`;
-    }
-    tr.appendChild(assignTd);
-
-    tr.insertAdjacentHTML("beforeend", `
+/* 一覧の1人分の行 */
+function buildStaffRow(st, activeEvaluators){
+  const tr = document.createElement("tr");
+  const meta = STATUS_META[st.status] || STATUS_META.active;
+  tr.innerHTML = `<td class="name-col sm-sticky" style="${st.hasLogin ? "" : "color:var(--muted);"}">${esc(st.name)}</td>`;
+  tr.appendChild(buildRoleCell(st));
+  tr.appendChild(buildAssignCell(st, activeEvaluators));
+  tr.insertAdjacentHTML("beforeend", `
       <td><span class="aff-chip" style="${meta.style}">${meta.label}</span></td>
       <td>${esc(st.employType)}</td>
       <td>${esc(st.affiliation)}</td>
       <td>${esc(st.code)}</td>
       <td style="color:var(--muted);font-size:11px;">${esc(st.hireDate ?? "-")}</td>
     `);
-    const loginTd = document.createElement("td");
-    loginTd.innerHTML = st.hasLogin
-      ? `<span class="aff-chip" style="background:var(--green-bg);color:var(--green);">設定済み</span>`
-      : `<span class="aff-chip" style="background:var(--gray-bg);color:var(--gray-ink);">未設定</span>`;
-    tr.appendChild(loginTd);
+  const loginTd = document.createElement("td");
+  loginTd.innerHTML = st.hasLogin
+    ? `<span class="aff-chip" style="background:var(--green-bg);color:var(--green);">設定済み</span>`
+    : `<span class="aff-chip" style="background:var(--gray-bg);color:var(--gray-ink);">未設定</span>`;
+  tr.appendChild(loginTd);
+  tr.appendChild(buildActionCell(st));
+  return tr;
+}
 
-    const actionTd = document.createElement("td");
-    actionTd.style.cssText = "text-align:right;white-space:nowrap;";
-    const actionGroup = document.createElement("div");
-    actionGroup.style.cssText = "display:inline-flex;gap:6px;justify-content:flex-end;";
-    const editStaffBtn = document.createElement("button");
-    editStaffBtn.textContent = "編集";
-    editStaffBtn.style.cssText = pillStyle;
-    editStaffBtn.onclick = ()=>{ editingStaffId = st.id; render(); window.scrollTo?.(0,0); };
-    actionGroup.appendChild(editStaffBtn);
-    const loginBtn = document.createElement("button");
-    loginBtn.textContent = st.hasLogin ? "ログイン再設定" : "ログイン設定";
-    loginBtn.style.cssText = pillStyle;
-    loginBtn.onclick = ()=>{
-      showInputModal(
-        `${st.name}さん(社員CD: ${st.code})のログインパスワードを設定します。\n6文字以上で入力してください。${st.hasLogin ? "\n※既に設定済みのようです。パスワードの再設定(リセット)は現在の仕組みではできません。" : ""}`,
-        async (password, close)=>{
-          if(!password || password.length < 6){ throw new Error("パスワードは6文字以上にしてください(Firebaseの制限です)。"); }
-          let stamp = null;
-          try{
-            stamp = await createLoginAccount(st.code, password);
-          }catch(e){
-            if(e.code==="auth/email-already-in-use" && !st.hasLogin){
-              // アカウントはあるのに「未設定」になっている(コンソールで作った・バックアップから戻した等)。
-              // このままではメンバー表に載らずログインしてもデータを読めないため、確認のうえ設定済みに直せるようにする。
-              // ただし部外者が先回りして作ったアカウントの可能性もあるので、本人のものと分かっている場合だけにする
-              close();
-              showModal(`社員CD ${st.code} のログインアカウントは既にあります。\n${st.name}さん本人が使っているアカウントだと分かっている場合だけ「設定済みにする」を押してください。\n心当たりがない場合は押さずに、Firebaseコンソールの Authentication でそのアカウントを確認してください。`, async ()=>{
-                st.hasLogin = true;
-                await saveState();
-                showToast(`${st.name}さんを設定済みにしました`);
-                render();
-              }, {confirmLabel:"設定済みにする"});
-              return;
-            }
-            throw new Error(e.code==="auth/email-already-in-use" ? "このスタッフのログインは既に設定済みです。" : ("作成に失敗しました:" + (e.message||"")));
-          }
-          st.hasLogin = true;
-          const forceChange = STORE_ID !== DEFAULT_STORE_ID; // 千葉NT以外は、最初のログインで変更してもらう
-          if(forceChange && stamp) st.initialPasswordAt = stamp;
-          await saveState();
-          close();
-          showToast(`${st.name}さんのログインを設定しました`);
-          if(forceChange && !stamp) showModal(`${st.name}さんのログインは作成しましたが、最初のログインでの変更を求められません。\n本人に「パスワード変更」で変えてもらってください。`, ()=>{}, {confirmLabel:"わかりました", cancelLabel:"閉じる"});
-          render();
-        },
-        {inputType:"password", placeholder:"新しいパスワード", confirmLabel:"設定する"}
-      );
+/* 権限:押すとON/OFFが切り替わるラベル */
+function buildRoleCell(st){
+  const roleTd = document.createElement("td");
+  const roleWrap = document.createElement("div");
+  roleWrap.style.cssText = "display:inline-flex;gap:5px;";
+  [{key:"isAdmin", label:"管理者", field:"管理者権限"}, {key:"isEvaluator", label:"評価者", field:"評価者"}].forEach(r=>{
+    const b = document.createElement("button");
+    b.className = "role-chip" + (st[r.key] ? " on" : "");
+    b.textContent = r.label;
+    b.title = st[r.key] ? `${r.label}から外す` : `${r.label}にする`;
+    b.onclick = ()=>{
+      const cur = appState.state.staff.find(s=>s.id===st.id);
+      if(!cur) return;
+      if(r.key==="isAdmin" && cur[r.key] && cur.name===appState.currentPersonName){ showToast("自分自身の管理者権限は外せません"); return; }
+      cur[r.key] = !cur[r.key];
+      logGenericChange(cur.name, r.field, cur[r.key] ? "なし" : "あり", cur[r.key] ? "あり" : "なし");
+      saveState();
+      render();
     };
-    actionGroup.appendChild(loginBtn);
-    actionTd.appendChild(actionGroup);
-    tr.appendChild(actionTd);
-    tbody.appendChild(tr);
+    roleWrap.appendChild(b);
   });
-  table.appendChild(tbody);
-  tableWrap.appendChild(table);
-  listCard.appendChild(tableWrap);
-  wrap.appendChild(listCard);
-  wrap.appendChild(renderBackupCard());
+  roleTd.appendChild(roleWrap);
+  return roleTd;
+}
 
-  return wrap;
+/* 評価担当:評価対象の人だけ選べる(社員は対象外) */
+function buildAssignCell(st, activeEvaluators){
+  const assignTd = document.createElement("td");
+  if(st.isEvaluatee){
+    const sel = document.createElement("select");
+    sel.className = "assign-select";
+    const current = assignedEvaluatorOf(st);
+    sel.innerHTML = `<option value="">未割り当て</option>` + activeEvaluators.filter(ev=>ev.id!==st.id).map(ev=>`<option value="${esc(ev.id)}">${esc(ev.name)}</option>`).join("");
+    sel.value = current ? current.id : "";
+    if(!current) sel.classList.add("unset");
+    sel.onchange = ()=>{
+      const cur = appState.state.staff.find(s=>s.id===st.id);
+      if(!cur) return;
+      const before = assignedEvaluatorOf(cur)?.name || "(未割り当て)";
+      cur.assignedEvaluatorId = sel.value;
+      logGenericChange(cur.name, "評価担当", before, assignedEvaluatorOf(cur)?.name || "(未割り当て)");
+      saveState();
+      render();
+    };
+    assignTd.appendChild(sel);
+  } else {
+    assignTd.innerHTML = `<span style="color:var(--gray-ink);font-size:11.5px;">評価対象外</span>`;
+  }
+  return assignTd;
+}
+
+/* 操作:「編集」と「ログイン設定」 */
+function buildActionCell(st){
+  const actionTd = document.createElement("td");
+  actionTd.style.cssText = "text-align:right;white-space:nowrap;";
+  const actionGroup = document.createElement("div");
+  actionGroup.style.cssText = "display:inline-flex;gap:6px;justify-content:flex-end;";
+  const editStaffBtn = document.createElement("button");
+  editStaffBtn.textContent = "編集";
+  editStaffBtn.style.cssText = PILL_STYLE;
+  editStaffBtn.onclick = ()=>{ editingStaffId = st.id; render(); window.scrollTo?.(0,0); };
+  actionGroup.appendChild(editStaffBtn);
+  const loginBtn = document.createElement("button");
+  loginBtn.textContent = st.hasLogin ? "ログイン再設定" : "ログイン設定";
+  loginBtn.style.cssText = PILL_STYLE;
+  loginBtn.onclick = ()=> openLoginSetup(st);
+  actionGroup.appendChild(loginBtn);
+  actionTd.appendChild(actionGroup);
+  return actionTd;
+}
+
+/* 「ログイン設定」:パスワードを聞いて、その人のログインを作る */
+function openLoginSetup(st){
+  showInputModal(
+    `${st.name}さん(社員CD: ${st.code})のログインパスワードを設定します。\n6文字以上で入力してください。${st.hasLogin ? "\n※既に設定済みのようです。パスワードの再設定(リセット)は現在の仕組みではできません。" : ""}`,
+    async (password, close)=>{
+      if(!password || password.length < 6){ throw new Error("パスワードは6文字以上にしてください(Firebaseの制限です)。"); }
+      let stamp = null;
+      try{
+        stamp = await createLoginAccount(st.code, password);
+      }catch(e){
+        if(e.code==="auth/email-already-in-use" && !st.hasLogin){
+          // アカウントはあるのに「未設定」になっている(コンソールで作った・バックアップから戻した等)。
+          // このままではメンバー表に載らずログインしてもデータを読めないため、確認のうえ設定済みに直せるようにする。
+          // ただし部外者が先回りして作ったアカウントの可能性もあるので、本人のものと分かっている場合だけにする
+          close();
+          showModal(`社員CD ${st.code} のログインアカウントは既にあります。\n${st.name}さん本人が使っているアカウントだと分かっている場合だけ「設定済みにする」を押してください。\n心当たりがない場合は押さずに、Firebaseコンソールの Authentication でそのアカウントを確認してください。`, async ()=>{
+            st.hasLogin = true;
+            await saveState();
+            showToast(`${st.name}さんを設定済みにしました`);
+            render();
+          }, {confirmLabel:"設定済みにする"});
+          return;
+        }
+        throw new Error(e.code==="auth/email-already-in-use" ? "このスタッフのログインは既に設定済みです。" : ("作成に失敗しました:" + (e.message||"")));
+      }
+      st.hasLogin = true;
+      const forceChange = STORE_ID !== DEFAULT_STORE_ID; // 千葉NT以外は、最初のログインで変更してもらう
+      if(forceChange && stamp) st.initialPasswordAt = stamp;
+      await saveState();
+      close();
+      showToast(`${st.name}さんのログインを設定しました`);
+      if(forceChange && !stamp) showModal(`${st.name}さんのログインは作成しましたが、最初のログインでの変更を求められません。\n本人に「パスワード変更」で変えてもらってください。`, ()=>{}, {confirmLabel:"わかりました", cancelLabel:"閉じる"});
+      render();
+    },
+    {inputType:"password", placeholder:"新しいパスワード", confirmLabel:"設定する"}
+  );
 }
