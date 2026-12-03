@@ -6,7 +6,7 @@ import { saveState } from "../store.js?v=20261202f";
 import { currentStaffObj } from "../access.js?v=20261202f";
 import { esc, markDirty, clearDirty } from "../ui.js?v=20261202e";
 import { appState } from "../app-state.js?v=20261202d";
-import { guardedNavigate, renderPeriodButtons, render, serverPeriod, buildScoreChipTable } from "../main.js?v=20261202g";
+import { guardedNavigate, renderPeriodButtons, render, serverPeriod, buildScoreChipTable } from "../main.js?v=20261202h";
 
 /* ============================== 自己評価(一般スタッフ専用) ============================== */
 let selfEvalSnapshot = null;

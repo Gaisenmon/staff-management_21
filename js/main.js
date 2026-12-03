@@ -20,18 +20,18 @@ import { appState } from "./app-state.js?v=20261202d";
 /* 画面ごとのファイル(js/views/)。?v= はそのファイルを変えるたびに、読み込んでいる所(ほかの画面のファイルから読み込まれることもある。"○○.js?v=" で探す)をすべて新しくする。
    読み込む側の画面のファイルも変わったことになるので、ここのその画面の ?v= も上げ、main.js も変わったことになるので index.html と views/ の main.js?v= も上げる("main.js?v=" で探す) */
 import { renderGuideline } from "./views/guideline.js?v=20261202b";
-import { renderHistory } from "./views/history.js?v=20261202f";
-import { renderMyNotes } from "./views/notes.js?v=20261202e";
-import { renderMyPage } from "./views/mypage.js?v=20261202e";
-import { renderHomeAdmin, renderHomeGeneral } from "./views/home.js?v=20261202e";
-import { renderGoalTraining } from "./views/goal.js?v=20261202e";
-import { renderDashboard } from "./views/dashboard.js?v=20261202d";
-import { refreshEditBaselines, renderEntry } from "./views/entry.js?v=20261202d";
-import { renderMySelfEval } from "./views/selfEval.js?v=20261202d";
-import { renderPersonal } from "./views/personal.js?v=20261202c";
-import { renderAnalysis } from "./views/analysis.js?v=20261202c";
-import { shiftDataCache, renderShifts } from "./views/shifts.js?v=20261202c";
-import { renderStaffAdmin } from "./views/staffAdmin.js?v=20261202c";
+import { renderHistory } from "./views/history.js?v=20261202g";
+import { renderMyNotes } from "./views/notes.js?v=20261202f";
+import { renderMyPage } from "./views/mypage.js?v=20261202f";
+import { renderHomeAdmin, renderHomeGeneral } from "./views/home.js?v=20261202f";
+import { renderGoalTraining } from "./views/goal.js?v=20261202f";
+import { renderDashboard } from "./views/dashboard.js?v=20261202e";
+import { refreshEditBaselines, renderEntry } from "./views/entry.js?v=20261202e";
+import { renderMySelfEval } from "./views/selfEval.js?v=20261202e";
+import { renderPersonal } from "./views/personal.js?v=20261202d";
+import { renderAnalysis } from "./views/analysis.js?v=20261202d";
+import { shiftDataCache, renderShifts } from "./views/shifts.js?v=20261202d";
+import { renderStaffAdmin } from "./views/staffAdmin.js?v=20261202d";
 
 document.getElementById("login-store").textContent = `${STORE_NAME}:続けるにはログインが必要です`; // 同じページで複数の店舗を開くので、どの店舗かをログイン前に見せる
 
@@ -1030,6 +1030,7 @@ export function buildScoreChipTable(scores, {locked=false, onChange=()=>{}, cats
    一言メモのときと同じ。メモタブ(本人)と目標・教育(評価者)の両方から同じ内容を読み書きする。 */
 let editingNoteId = null; // 編集中のメッセージID(再描画をまたいで保持)
 const chatDrafts = {};    // 送信前の入力(スタッフidごと)。ほかの人の書き込みで画面が描き直されても消えないように
+/* チャットのカード全体(回4の29(2026-12-03)で、長かったこの関数を、区切りごとの関数に分けた。動きは変えていない) */
 export function renderGrowthNotes(staffObj, opts = {}){
   const card = document.createElement("div");
   card.className = "card";
@@ -1037,87 +1038,115 @@ export function renderGrowthNotes(staffObj, opts = {}){
   card.innerHTML = `<div style="font-weight:800;font-size:15px;margin-bottom:4px;">チャット</div>
     <div style="font-size:12px;color:var(--muted);line-height:1.6;margin-bottom:12px;">${isSelf ? "あなた" : `${esc(staffObj.name)}さん`}と、この店舗の管理者・評価者が読めます。できるようになったこと、困っていること、相談したいことを気軽に書いてください。</div>`;
 
+  const listWrap = buildNoteList(staffObj, opts);
+  card.appendChild(listWrap);
+  // 開いたときは、いちばん新しいメッセージ(下)が見えるようにする(画面に置かれてから動かす)
+  if(!editingNoteId) setTimeout(()=>{ listWrap.scrollTop = listWrap.scrollHeight; }, 0);
+
+  card.appendChild(buildNoteInputRow(staffObj));
+  return card;
+}
+
+/* メッセージの一覧(古い順。新しいものが下) */
+function buildNoteList(staffObj, opts){
   const listWrap = document.createElement("div");
   listWrap.style.cssText = "display:flex;flex-direction:column;gap:12px;margin-bottom:14px;max-height:420px;overflow-y:auto;padding:2px;";
   const notes = [...(staffObj.growthNotes||[])].sort((a,b)=> (a.ts||"").localeCompare(b.ts||"")); // 古い順(新しいものが下)
   if(notes.length===0){
     listWrap.innerHTML = `<div class="empty">まだメッセージはありません</div>`;
   } else {
-    notes.forEach(n=>{
-      const isMine = n.author === appState.currentPersonName;
-      const row = document.createElement("div");
-      row.style.cssText = `display:flex;flex-direction:column;align-items:${isMine ? "flex-end" : "flex-start"};`;
-      const dateStr = new Date(n.ts).toLocaleString("ja-JP",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"});
-      const meta = document.createElement("div");
-      meta.style.cssText = "font-size:11px;color:var(--muted);font-weight:700;margin-bottom:3px;";
-      meta.textContent = isMine ? dateStr : `${n.author||""} ・ ${dateStr}`;
-      if(opts.fresh && opts.fresh.has(n.id)) meta.insertAdjacentHTML("afterbegin", `<span class="new-tag" style="margin-right:6px;">NEW</span>`);
-      row.appendChild(meta);
-
-      if(editingNoteId === n.id){
-        const box = document.createElement("div");
-        box.style.cssText = "width:85%;";
-        const editArea = document.createElement("textarea");
-        editArea.value = n.text;
-        editArea.style.cssText = "min-height:60px;margin-bottom:6px;";
-        box.appendChild(editArea);
-        const editRow = document.createElement("div");
-        editRow.style.cssText = "display:flex;gap:6px;justify-content:flex-end;";
-        const cancelBtn = document.createElement("button");
-        cancelBtn.className = "ghost small";
-        cancelBtn.textContent = "キャンセル";
-        cancelBtn.onclick = ()=>{ editingNoteId = null; render(); };
-        const saveEditBtn = document.createElement("button");
-        saveEditBtn.className = "primary";
-        saveEditBtn.textContent = "保存";
-        saveEditBtn.onclick = async ()=>{
-          const v = editArea.value.trim();
-          if(!v) return;
-          n.text = v;
-          editingNoteId = null;
-          await saveState();
-          render();
-        };
-        editRow.appendChild(cancelBtn);
-        editRow.appendChild(saveEditBtn);
-        box.appendChild(editRow);
-        row.appendChild(box);
-      } else {
-        const bubble = document.createElement("div");
-        bubble.style.cssText = `max-width:85%;padding:8px 12px;font-size:13.5px;line-height:1.6;white-space:pre-wrap;word-break:break-word;border:1px solid var(--line);`
-          + (isMine ? "background:var(--amber-bg);border-radius:14px 14px 4px 14px;" : "background:var(--cream);border-radius:14px 14px 14px 4px;");
-        bubble.textContent = n.text || "";
-        row.appendChild(bubble);
-        if(isMine){
-          const actions = document.createElement("div");
-          actions.style.cssText = "display:flex;gap:10px;margin-top:3px;";
-          const linkStyle = "background:none;border:none;color:var(--muted);font-size:11px;cursor:pointer;font-family:inherit;text-decoration:underline;padding:0;";
-          const editBtn = document.createElement("button");
-          editBtn.textContent = "編集";
-          editBtn.style.cssText = linkStyle;
-          editBtn.onclick = ()=>{ editingNoteId = n.id; render(); };
-          const delBtn = document.createElement("button");
-          delBtn.textContent = "削除";
-          delBtn.style.cssText = linkStyle;
-          delBtn.onclick = ()=>{
-            showModal("このメッセージを削除しますか?", async ()=>{
-              staffObj.growthNotes = (staffObj.growthNotes||[]).filter(x=>x.id!==n.id);
-              await saveState();
-              render();
-            }, {confirmLabel:"削除する"});
-          };
-          actions.appendChild(editBtn);
-          actions.appendChild(delBtn);
-          row.appendChild(actions);
-        }
-      }
-      listWrap.appendChild(row);
-    });
+    notes.forEach(n=> listWrap.appendChild(buildNoteRow(n, staffObj, opts)));
   }
-  card.appendChild(listWrap);
-  // 開いたときは、いちばん新しいメッセージ(下)が見えるようにする(画面に置かれてから動かす)
-  if(!editingNoteId) setTimeout(()=>{ listWrap.scrollTop = listWrap.scrollHeight; }, 0);
+  return listWrap;
+}
 
+/* メッセージ1件。上に日時(と書いた人・NEW)、下に本文か編集欄。自分のメッセージには「編集」「削除」を付ける */
+function buildNoteRow(n, staffObj, opts){
+  const isMine = n.author === appState.currentPersonName;
+  const row = document.createElement("div");
+  row.style.cssText = `display:flex;flex-direction:column;align-items:${isMine ? "flex-end" : "flex-start"};`;
+  const dateStr = new Date(n.ts).toLocaleString("ja-JP",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"});
+  const meta = document.createElement("div");
+  meta.style.cssText = "font-size:11px;color:var(--muted);font-weight:700;margin-bottom:3px;";
+  meta.textContent = isMine ? dateStr : `${n.author||""} ・ ${dateStr}`;
+  if(opts.fresh && opts.fresh.has(n.id)) meta.insertAdjacentHTML("afterbegin", `<span class="new-tag" style="margin-right:6px;">NEW</span>`);
+  row.appendChild(meta);
+
+  if(editingNoteId === n.id){
+    row.appendChild(buildNoteEditBox(n));
+  } else {
+    row.appendChild(buildNoteBubble(n, isMine));
+    if(isMine) row.appendChild(buildNoteActions(n, staffObj));
+  }
+  return row;
+}
+
+/* 自分のメッセージを書き直す欄(「キャンセル」「保存」) */
+function buildNoteEditBox(n){
+  const box = document.createElement("div");
+  box.style.cssText = "width:85%;";
+  const editArea = document.createElement("textarea");
+  editArea.value = n.text;
+  editArea.style.cssText = "min-height:60px;margin-bottom:6px;";
+  box.appendChild(editArea);
+  const editRow = document.createElement("div");
+  editRow.style.cssText = "display:flex;gap:6px;justify-content:flex-end;";
+  const cancelBtn = document.createElement("button");
+  cancelBtn.className = "ghost small";
+  cancelBtn.textContent = "キャンセル";
+  cancelBtn.onclick = ()=>{ editingNoteId = null; render(); };
+  const saveEditBtn = document.createElement("button");
+  saveEditBtn.className = "primary";
+  saveEditBtn.textContent = "保存";
+  saveEditBtn.onclick = async ()=>{
+    const v = editArea.value.trim();
+    if(!v) return;
+    n.text = v;
+    editingNoteId = null;
+    await saveState();
+    render();
+  };
+  editRow.appendChild(cancelBtn);
+  editRow.appendChild(saveEditBtn);
+  box.appendChild(editRow);
+  return box;
+}
+
+/* 本文の吹き出し(自分のものは右寄せ・色違い) */
+function buildNoteBubble(n, isMine){
+  const bubble = document.createElement("div");
+  bubble.style.cssText = `max-width:85%;padding:8px 12px;font-size:13.5px;line-height:1.6;white-space:pre-wrap;word-break:break-word;border:1px solid var(--line);`
+    + (isMine ? "background:var(--amber-bg);border-radius:14px 14px 4px 14px;" : "background:var(--cream);border-radius:14px 14px 14px 4px;");
+  bubble.textContent = n.text || "";
+  return bubble;
+}
+
+/* 自分のメッセージの下の「編集」「削除」 */
+function buildNoteActions(n, staffObj){
+  const actions = document.createElement("div");
+  actions.style.cssText = "display:flex;gap:10px;margin-top:3px;";
+  const linkStyle = "background:none;border:none;color:var(--muted);font-size:11px;cursor:pointer;font-family:inherit;text-decoration:underline;padding:0;";
+  const editBtn = document.createElement("button");
+  editBtn.textContent = "編集";
+  editBtn.style.cssText = linkStyle;
+  editBtn.onclick = ()=>{ editingNoteId = n.id; render(); };
+  const delBtn = document.createElement("button");
+  delBtn.textContent = "削除";
+  delBtn.style.cssText = linkStyle;
+  delBtn.onclick = ()=>{
+    showModal("このメッセージを削除しますか?", async ()=>{
+      staffObj.growthNotes = (staffObj.growthNotes||[]).filter(x=>x.id!==n.id);
+      await saveState();
+      render();
+    }, {confirmLabel:"削除する"});
+  };
+  actions.appendChild(editBtn);
+  actions.appendChild(delBtn);
+  return actions;
+}
+
+/* 入力欄と「送信」。書きかけは chatDrafts に残す */
+function buildNoteInputRow(staffObj){
   const inputRow = document.createElement("div");
   inputRow.style.cssText = "display:flex;gap:8px;align-items:flex-end;";
   const input = document.createElement("textarea");
@@ -1146,9 +1175,7 @@ export function renderGrowthNotes(staffObj, opts = {}){
     render();
   };
   inputRow.appendChild(addBtn);
-  card.appendChild(inputRow);
-
-  return card;
+  return inputRow;
 }
 
 /* ============================== 新着の目印(NEW・赤丸) ==============================
@@ -1334,11 +1361,28 @@ function showMigrationScreen(legacy){
   };
 }
 
+/* 起動(ログインしたあと1回だけ動く)。回4の30(2026-12-03)で、長かったこの関数を、区切りごとの関数に分けた。動きは変えていない。
+   始める順:入力の見張り → 接続の見張り → データ本体 → 削除したスタッフ → シフトの日付一覧。
+   データ本体は読める範囲を確かめてから購読するので、実際に購読が始まるのは削除したスタッフ・シフトより後になる */
 function startApp(){
   if(appStarted) return;
   appStarted = true;
   document.getElementById("main").innerHTML = `<div style="padding:30px;color:var(--muted);">読み込み中...</div>`;
+  watchEditingInput(document.getElementById("main"));
 
+  // Firebaseの接続状態そのものを監視
+  onValue(ref(db, ".info/connected"), (snap)=>{
+    setSyncStatus(snap.val() === true);
+  });
+
+  appState.state = { staff: [], years: [INITIAL_YEAR], history: [], updatedAt: null };
+  subscribeCoreData();
+  subscribeDeletedStaff();
+  subscribeShiftDates();
+}
+
+/* 入力中に、ほかの人の保存による描き直しで書きかけが消えないようにする見張り */
+function watchEditingInput(mainEl){
   // フォーム内の入力欄にフォーカスがある間は「編集中」とみなし、
   // 他の人の保存によるリアルタイム再描画で入力中の内容を消さないようにする。
   // 解除は行わず(true にするだけ)、実際に解除するのは保存・確定・タブ切り替えなど
@@ -1346,7 +1390,6 @@ function startApp(){
   // 理由: 点数ボタン(button要素)を押すと画面全体を再描画するため、フォーカスが外れて
   // focusout が発火してしまい、ここで自動的にfalseへ戻すと「編集中」判定が
   // ボタンを押すたびに解除されてしまう(=同時編集ガードが機能しなくなる)バグがあった。
-  const mainEl = document.getElementById("main");
   mainEl.addEventListener("focusin", (e)=>{
     if(["INPUT","SELECT","TEXTAREA"].includes(e.target.tagName)) appState.editingForm = true;
   });
@@ -1360,39 +1403,38 @@ function startApp(){
   mainEl.addEventListener("focusout", ()=>{
     setTimeout(()=>{ if(pendingRender && !typedSinceRender && !isTextField(document.activeElement)) render(); }, 0);
   });
+}
 
-  // Firebaseの接続状態そのものを監視
-  onValue(ref(db, ".info/connected"), (snap)=>{
-    setSyncStatus(snap.val() === true);
-  });
-
-  appState.state = { staff: [], years: [INITIAL_YEAR], history: [], updatedAt: null };
-  function tryFirstRender(){
-    if(appState.stateLoaded && appState.historyLoaded && !appState.firstLoadDone){
-      appState.firstLoadDone = true;
-      appState.currentPersonName = resolveCurrentPersonName();
-      render();
-      setTimeout(ensureDailyBackup, 3000); // 画面表示を優先し、少し後で
-      scheduleMembersSync();
-    }
+/* データ本体と変更履歴の両方が届いたら、最初の画面を出す */
+function tryFirstRender(){
+  if(appState.stateLoaded && appState.historyLoaded && !appState.firstLoadDone){
+    appState.firstLoadDone = true;
+    appState.currentPersonName = resolveCurrentPersonName();
+    render();
+    setTimeout(ensureDailyBackup, 3000); // 画面表示を優先し、少し後で
+    scheduleMembersSync();
   }
+}
 
-  // ---- データ本体の購読(段階3:スタッフ1人ずつ)。誰かが保存すると全員の画面に自動反映される ----
-  let access = {mode:"pending"};
-  let staffMapCache = null, metaCache = null, nullHandled = false;
-  function composeAndHandle(){
-    if(staffMapCache === null || metaCache === null || migrationScreenOpen) return;
-    // 配列はコピーして渡す(同じ配列を共有すると、画面で年度を足したときにサーバー側の値まで変わってしまう)
-    appState.serverMetaYears = Array.isArray(metaCache?.years) ? [...metaCache.years] : [];
-    appState.serverDefaultPeriod = metaCache?.defaultPeriod ? {...metaCache.defaultPeriod} : null;
-    const staff = staffArrayFromMap(staffMapCache);
-    handleRemoteState(staff.length ? {staff, years: [...appState.serverMetaYears], updatedAt: metaCache?.updatedAt || null} : null);
-  }
-  const onLoadError = (err)=>{
-    if(!auth.currentUser) return; // ログアウトで購読が打ち切られただけ(この後ページを読み込み直す)
-    console.error("データを読み込めませんでした", err);
-    if(!appState.firstLoadDone) showAccessDenied();
-  };
+// ---- データ本体の購読(段階3:スタッフ1人ずつ)。誰かが保存すると全員の画面に自動反映される ----
+// 下の値は起動の中だけで使う(startApp は1回しか動かない)
+let access = {mode:"pending"};
+let staffMapCache = null, metaCache = null, nullHandled = false;
+function composeAndHandle(){
+  if(staffMapCache === null || metaCache === null || migrationScreenOpen) return;
+  // 配列はコピーして渡す(同じ配列を共有すると、画面で年度を足したときにサーバー側の値まで変わってしまう)
+  appState.serverMetaYears = Array.isArray(metaCache?.years) ? [...metaCache.years] : [];
+  appState.serverDefaultPeriod = metaCache?.defaultPeriod ? {...metaCache.defaultPeriod} : null;
+  const staff = staffArrayFromMap(staffMapCache);
+  handleRemoteState(staff.length ? {staff, years: [...appState.serverMetaYears], updatedAt: metaCache?.updatedAt || null} : null);
+}
+function onLoadError(err){
+  if(!auth.currentUser) return; // ログアウトで購読が打ち切られただけ(この後ページを読み込み直す)
+  console.error("データを読み込めませんでした", err);
+  if(!appState.firstLoadDone) showAccessDenied();
+}
+/* 読める範囲(全員分か自分だけか)を確かめてから、データ本体・変更履歴・年度などの設定を購読する */
+function subscribeCoreData(){
   determineAccess().then(a=>{
     access = a;
     appState.accessInfo = a;
@@ -1417,57 +1459,66 @@ function startApp(){
     console.error("起動時の確認に失敗", e);
     showBlockingMessage(`通信エラーで読み込めませんでした。<br>通信状況を確認して、ページを読み込み直してください。`);
   });
-  function handleRemoteState(val){
-    if(val === null){
-      // 新しい保存先(スタッフ1人ずつ)がまだ空
-      if(appState.stateLoaded || nullHandled) return;
-      nullHandled = true;
-      if(!access.canAdmin){ showMaintenance(); return; } // 移行・新規作成ができるのは管理者だけ
-      get(stateRef).catch(e=>{
-        if(/permission/i.test(e.message||"")) return null; // 最終版のルールでは旧データは誰も読めない = 移行済みの環境
-        throw e;
-      }).then(snap=>{
-        if(snap && snap.exists()){ showMigrationScreen(snap.val()); return; } // 旧形式のデータがある → 移行
-        // どちらも空 = 新しい店舗。初期データ(システム管理者1人)で始める
-        const seed = defaultCoreState();
-        appState.state.staff = seed.staff;
-        appState.state.years = seed.years;
-        appState.lastServerCore = {staff: [], years: []}; // 基準点を空にして、初期データ全体を「追加」として保存させる
-        appState.stateLoaded = true;
-        appState.currentPersonName = resolveCurrentPersonName();
-        tryFirstRender();
-        saveState();
-      }).catch(e=>{ console.error(e); showAccessDenied(); });
-      return;
-    }
-    const migrated = migrateCoreState(val);
-    if(appState.firstLoadDone){
-      // 手元の未保存の変更(評価入力中の点数など)は残したまま、他の端末の変更だけを取り込む
-      const latestCore = {staff: migrated.staff, years: migrated.years};
-      const mergedStaff = merge3(appState.lastServerCore?.staff, appState.state.staff, latestCore.staff);
-      const mergedYears = Array.from(new Set([...(latestCore.years||[]), ...(appState.state.years||[])])).sort();
-      const changed = !sameVal(mergedStaff, appState.state.staff) || !sameVal(mergedYears, appState.state.years);
-      syncStaffInPlace(JSON.parse(JSON.stringify(mergedStaff)));
-      appState.state.years = mergedYears;
-      appState.state.updatedAt = migrated.updatedAt;
-      appState.lastServerCore = JSON.parse(JSON.stringify(latestCore));
-      refreshEditBaselines();
-      appState.currentPersonName = resolveCurrentPersonName();
-      if(changed) requestRender(); // 自分の保存が戻ってきただけなら描き直さない
-      scheduleMembersSync(); // スタッフの追加・権限変更・ログイン設定をメンバー表に反映(管理者の端末だけ)
-      return;
-    }
-    appState.state.staff = migrated.staff;
-    appState.state.years = migrated.years;
-    appState.state.updatedAt = migrated.updatedAt;
-    appState.lastServerCore = JSON.parse(JSON.stringify({staff: appState.state.staff, years: appState.state.years})); // 保存時の差分判定の基準点を更新
+}
+/* 届いたデータ本体を、手元に入れる(最初の1回と、2回目以降で分ける) */
+function handleRemoteState(val){
+  if(val === null){
+    handleEmptyRemote();
+    return;
+  }
+  const migrated = migrateCoreState(val);
+  if(appState.firstLoadDone){
+    mergeRemoteState(migrated);
+    return;
+  }
+  appState.state.staff = migrated.staff;
+  appState.state.years = migrated.years;
+  appState.state.updatedAt = migrated.updatedAt;
+  appState.lastServerCore = JSON.parse(JSON.stringify({staff: appState.state.staff, years: appState.state.years})); // 保存時の差分判定の基準点を更新
+  appState.stateLoaded = true;
+  appState.currentPersonName = resolveCurrentPersonName();
+  if(appState.firstLoadDone) render(); else tryFirstRender();
+}
+/* 新しい保存先(スタッフ1人ずつ)がまだ空のとき:旧形式のデータがあれば移行の画面、どちらも空なら新しい店舗として始める */
+function handleEmptyRemote(){
+  if(appState.stateLoaded || nullHandled) return;
+  nullHandled = true;
+  if(!access.canAdmin){ showMaintenance(); return; } // 移行・新規作成ができるのは管理者だけ
+  get(stateRef).catch(e=>{
+    if(/permission/i.test(e.message||"")) return null; // 最終版のルールでは旧データは誰も読めない = 移行済みの環境
+    throw e;
+  }).then(snap=>{
+    if(snap && snap.exists()){ showMigrationScreen(snap.val()); return; } // 旧形式のデータがある → 移行
+    // どちらも空 = 新しい店舗。初期データ(システム管理者1人)で始める
+    const seed = defaultCoreState();
+    appState.state.staff = seed.staff;
+    appState.state.years = seed.years;
+    appState.lastServerCore = {staff: [], years: []}; // 基準点を空にして、初期データ全体を「追加」として保存させる
     appState.stateLoaded = true;
     appState.currentPersonName = resolveCurrentPersonName();
-    if(appState.firstLoadDone) render(); else tryFirstRender();
-  }
+    tryFirstRender();
+    saveState();
+  }).catch(e=>{ console.error(e); showAccessDenied(); });
+}
+/* 2回目以降:手元の未保存の変更(評価入力中の点数など)は残したまま、他の端末の変更だけを取り込む */
+function mergeRemoteState(migrated){
+  const latestCore = {staff: migrated.staff, years: migrated.years};
+  const mergedStaff = merge3(appState.lastServerCore?.staff, appState.state.staff, latestCore.staff);
+  const mergedYears = Array.from(new Set([...(latestCore.years||[]), ...(appState.state.years||[])])).sort();
+  const changed = !sameVal(mergedStaff, appState.state.staff) || !sameVal(mergedYears, appState.state.years);
+  syncStaffInPlace(JSON.parse(JSON.stringify(mergedStaff)));
+  appState.state.years = mergedYears;
+  appState.state.updatedAt = migrated.updatedAt;
+  appState.lastServerCore = JSON.parse(JSON.stringify(latestCore));
+  refreshEditBaselines();
+  appState.currentPersonName = resolveCurrentPersonName();
+  if(changed) requestRender(); // 自分の保存が戻ってきただけなら描き直さない
+  scheduleMembersSync(); // スタッフの追加・権限変更・ログイン設定をメンバー表に反映(管理者の端末だけ)
+}
 
-  // 削除したスタッフの記録をリアルタイム購読。他の端末で削除されたら、手元からも外す。
-  // 記録が取り消された(=バックアップから戻された)ときは、サーバーから取り直して表示に戻す
+// 削除したスタッフの記録をリアルタイム購読。他の端末で削除されたら、手元からも外す。
+// 記録が取り消された(=バックアップから戻された)ときは、サーバーから取り直して表示に戻す
+function subscribeDeletedStaff(){
   onValue(deletedStaffRef(), (snap)=>{
     const ids = new Set(Object.keys(snap.val() || {}));
     const added = [...ids].some(id=> !appState.deletedStaffIds.has(id));
@@ -1481,10 +1532,12 @@ function startApp(){
     if(appState.lastServerCore) appState.lastServerCore.staff = appState.lastServerCore.staff.filter(keep);
     requestRender();
   }, (err)=> console.warn("削除したスタッフの記録を読めませんでした(一般スタッフは読めない設定)", err));
+}
 
-  // シフトの日付一覧をリアルタイム購読。他の端末で取り込み・再取り込み・削除があったら、
-  // 手元に持っている古いシフトデータを捨てて取り直す
-  let shiftDateVersions = null;
+// シフトの日付一覧をリアルタイム購読。他の端末で取り込み・再取り込み・削除があったら、
+// 手元に持っている古いシフトデータを捨てて取り直す
+let shiftDateVersions = null;
+function subscribeShiftDates(){
   onValue(ref(db, `stores/${STORE_ID}/shiftDates`), (snap)=>{
     const val = snap.val() || {};
     const prev = shiftDateVersions;
@@ -1498,29 +1551,29 @@ function startApp(){
     appState.shiftDateListCache = Object.keys(val).sort();
     if(["shifts","analysis"].includes(appState.activeTab)) requestRender();
   });
+}
 
-  // 変更履歴をリアルタイム購読(本体とは独立して増減する。読めるのは管理者・評価者だけ)
-  function subscribeHistory(){
-    onValue(historyRef, (snapshot)=>{
-      const latestHistory = entriesOf(snapshot.val()).map(([, h])=>h).filter(h=> h && h.id)
-        .sort((x,y)=> (y.ts||"").localeCompare(x.ts||""));
-      if(appState.firstLoadDone){
-        const merged = mergeHistoryForSave(latestHistory, appState.state.history, appState.lastServerHistory);
-        const changed = !sameVal(merged, appState.state.history);
-        appState.state.history = merged;
-        appState.lastServerHistory = JSON.parse(JSON.stringify(latestHistory));
-        if(changed) requestRender();
-        return;
-      }
-      appState.state.history = latestHistory;
+// 変更履歴をリアルタイム購読(本体とは独立して増減する。読めるのは管理者・評価者だけ)
+function subscribeHistory(){
+  onValue(historyRef, (snapshot)=>{
+    const latestHistory = entriesOf(snapshot.val()).map(([, h])=>h).filter(h=> h && h.id)
+      .sort((x,y)=> (y.ts||"").localeCompare(x.ts||""));
+    if(appState.firstLoadDone){
+      const merged = mergeHistoryForSave(latestHistory, appState.state.history, appState.lastServerHistory);
+      const changed = !sameVal(merged, appState.state.history);
+      appState.state.history = merged;
       appState.lastServerHistory = JSON.parse(JSON.stringify(latestHistory));
-      appState.historyLoaded = true;
-      tryFirstRender();
-    }, (err)=>{
-      console.warn("変更履歴を読めませんでした", err);
-      if(!appState.historyLoaded){ appState.state.history = []; appState.lastServerHistory = []; appState.historyLoaded = true; tryFirstRender(); }
-    });
-  }
+      if(changed) requestRender();
+      return;
+    }
+    appState.state.history = latestHistory;
+    appState.lastServerHistory = JSON.parse(JSON.stringify(latestHistory));
+    appState.historyLoaded = true;
+    tryFirstRender();
+  }, (err)=>{
+    console.warn("変更履歴を読めませんでした", err);
+    if(!appState.historyLoaded){ appState.state.history = []; appState.lastServerHistory = []; appState.historyLoaded = true; tryFirstRender(); }
+  });
 }
 
 /* 開発用:エミュレーターにつないだときだけ、動作確認のために中身を外から触れるようにする(公開ページでは作られない) */
