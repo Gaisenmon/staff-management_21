@@ -1549,7 +1549,8 @@ function subscribeShiftDates(){
     });
     if(!changed) return;
     appState.shiftDateListCache = Object.keys(val).sort();
-    if(["shifts","analysis"].includes(appState.activeTab)) requestRender();
+    // シフトを使うのはシフトデータの画面だけ。データ分析の画面はシフトを使っていないので、描き直しの対象から外した(2026-12-03)
+    if(appState.activeTab === "shifts") requestRender();
   });
 }
 
