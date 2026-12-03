@@ -6,7 +6,7 @@ import { saveState } from "../store.js?v=20261202f";
 import { currentStaffObj, assignedEvaluatorOf, assigneesOf, evalStatus, isCurrentUserAdmin } from "../access.js?v=20261202f";
 import { esc, showToast, showModal, markDirty, clearDirty } from "../ui.js?v=20261202e";
 import { appState } from "../app-state.js?v=20261202d";
-import { diffAndLog, guardedNavigate, renderPeriodButtons, advancePeriod, periodLabel, render, buildStaffSearchInput, editSnapshots, serverPeriod, buildScoreChipTable, seenKey, selfPrint, markSeen } from "../main.js?v=20261202f";
+import { diffAndLog, guardedNavigate, renderPeriodButtons, advancePeriod, periodLabel, render, buildStaffSearchInput, editSnapshots, serverPeriod, buildScoreChipTable, seenKey, selfPrint, markSeen } from "../main.js?v=20261202g";
 
 /* ---------- ATS評価入力(紙の評価票と同じ表レイアウト・4期間分の履歴を保持) ---------- */
 let entryAdvanced = false; // 「保存して次へ」「確定」で次の人へ移った直後の1回の描画だけ true(送り込みの動きを付ける)

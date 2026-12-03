@@ -1,11 +1,11 @@
-/* ATS評価-個人の画面(紙の評価票と同じ形で4期間を横並びに表示・グラフ)(リファクタリング回4の15。2026-12-02 に js/main.js からそのまま移した)。
+/* ATS評価-個人の画面(紙の評価票と同じ形で4期間を横並びに表示・グラフ)(リファクタリング回4の15。2026-12-02 に js/main.js からそのまま移した。回4の25(2026-12-03)で、長い renderPersonal を画面の区切りごとの関数に分けた)。
    main.js とお互いに読み込み合っている。このファイルのいちばん外側(関数の外)では main.js の名前を使わない(読み込みの途中で、まだ用意できていないことがある)。
    変えたら、読み込んでいる所("personal.js?v=" で探す。main.js のことも、ほかの画面のファイルのこともある)をすべて同じ値に新しくし、読み込む側のファイルも変わったことになるので、その読み込み元の ?v= も同じように新しくする(最後は index.html と views/ の main.js?v=。"main.js?v=" で探す) */
 import { CATEGORIES, PERIODS, periodName, periodFull, scoreClass, totalScore, emptyPeriods, computeTenureText, OPERATION_ITEMS, itemAppliesToStaff } from "../model.js?v=20261202f";
 import { STORE_SHORT } from "../firebase.js?v=20261202d";
 import { esc } from "../ui.js?v=20261202e";
 import { appState } from "../app-state.js?v=20261202d";
-import { renderPeriodButtons, render, buildStaffSearchInput, CAT_CLASS } from "../main.js?v=20261202f";
+import { renderPeriodButtons, render, buildStaffSearchInput, CAT_CLASS } from "../main.js?v=20261202g";
 
 /* ============================== ATS評価-個人(紙の評価票と同じ形で、4期間を横並びに表示。閲覧専用) ============================== */
 /* ---------- 個人タブ用:カテゴリ別達成率・店舗平均・SVGチャート ---------- */
@@ -76,6 +76,7 @@ function buildPersonalRadarSVG(labels, individualPct, avgPct){
   return `<svg viewBox="0 0 ${width} ${height}" width="100%" style="max-width:460px;display:block;margin:0 auto;">${rings}${axisLines}${avgPoly}${indPoly}${textLabels}</svg>`;
 }
 
+/* 画面全体の組み立て(回4の25(2026-12-03)で、長かったこの関数を、画面の区切りごとの関数に分けた。動きは変えていない) */
 export function renderPersonal(){
   const wrap = document.createElement("div");
   const h = document.createElement("h2");
@@ -85,14 +86,27 @@ export function renderPersonal(){
 
   const card = document.createElement("div");
   card.className = "card no-print";
+  const visibleStaff = appState.state.staff.filter(s => s.isEvaluatee && (appState.entryShowInactive || s.status==="active"));
+  if(!appState.entrySelectedId || !visibleStaff.some(s=>s.id===appState.entrySelectedId)) appState.entrySelectedId = visibleStaff[0]?.id;
+  card.appendChild(buildStaffPicker(visibleStaff));
+  wrap.appendChild(card);
+
+  const staffObj = appState.state.staff.find(s=>s.id===appState.entrySelectedId);
+  if(!staffObj){ return wrap; }
+  if(!staffObj.yearData[appState.selectedYear]) staffObj.yearData[appState.selectedYear] = emptyPeriods();
+
+  wrap.appendChild(buildReportCard(staffObj));
+  wrap.appendChild(buildChartCard(staffObj));
+  return wrap;
+}
+
+/* 対象スタッフの検索欄と「印刷 / PDF保存」 */
+function buildStaffPicker(visibleStaff){
   const picker = document.createElement("div");
   picker.className = "staff-picker";
   picker.innerHTML = `<label>対象スタッフ</label>`;
   const pickerRow = document.createElement("div");
   pickerRow.style.cssText = "display:flex;gap:10px;align-items:center;";
-  const STATUS_LABEL = {active:"", leave:"(休職)", resigned:"(退職)"};
-  const visibleStaff = appState.state.staff.filter(s => s.isEvaluatee && (appState.entryShowInactive || s.status==="active"));
-  if(!appState.entrySelectedId || !visibleStaff.some(s=>s.id===appState.entrySelectedId)) appState.entrySelectedId = visibleStaff[0]?.id;
   pickerRow.appendChild(buildStaffSearchInput(visibleStaff, appState.entrySelectedId, (id)=>{ appState.entrySelectedId = id; render(); }));
   const printBtn = document.createElement("button");
   printBtn.className = "ghost";
@@ -101,13 +115,11 @@ export function renderPersonal(){
   printBtn.onclick = ()=> window.print();
   pickerRow.appendChild(printBtn);
   picker.appendChild(pickerRow);
-  card.appendChild(picker);
-  wrap.appendChild(card);
+  return picker;
+}
 
-  const staffObj = appState.state.staff.find(s=>s.id===appState.entrySelectedId);
-  if(!staffObj){ return wrap; }
-  if(!staffObj.yearData[appState.selectedYear]) staffObj.yearData[appState.selectedYear] = emptyPeriods();
-
+/* 評価票のカード(社員CDなどの行・4期間の点数表・4期間のコメント) */
+function buildReportCard(staffObj){
   const reportCard = document.createElement("div");
   reportCard.className = "card";
 
@@ -120,7 +132,23 @@ export function renderPersonal(){
     <span>勤続: <strong>${computeTenureText(staffObj.hireDate)}</strong></span>
   `;
   reportCard.appendChild(meta);
+  reportCard.appendChild(buildReportTable(staffObj));
 
+  const commentWrap = document.createElement("div");
+  commentWrap.style.cssText = "margin-top:18px;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;";
+  PERIODS.forEach(p=>{
+    const pd = staffObj.yearData[appState.selectedYear][p];
+    const box = document.createElement("div");
+    box.style.cssText = "background:var(--cream);border:1px solid var(--line);border-radius:8px;padding:10px 12px;";
+    box.innerHTML = `<div style="font-size:11.5px;font-weight:800;color:var(--muted);margin-bottom:4px;">${periodName(p)}のコメント</div><div style="font-size:13px;white-space:pre-wrap;">${pd.comment ? esc(pd.comment) : '<span style="color:var(--muted);">(なし)</span>'}</div>`;
+    commentWrap.appendChild(box);
+  });
+  reportCard.appendChild(commentWrap);
+  return reportCard;
+}
+
+/* 4期間の点数表(項目ごとの行と、加点・合計点数・評価者・状態の行) */
+function buildReportTable(staffObj){
   const tableWrap = document.createElement("div");
   tableWrap.className = "table-wrap";
   const table = document.createElement("table");
@@ -176,21 +204,11 @@ export function renderPersonal(){
 
   table.appendChild(tbody);
   tableWrap.appendChild(table);
-  reportCard.appendChild(tableWrap);
+  return tableWrap;
+}
 
-  const commentWrap = document.createElement("div");
-  commentWrap.style.cssText = "margin-top:18px;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;";
-  PERIODS.forEach(p=>{
-    const pd = staffObj.yearData[appState.selectedYear][p];
-    const box = document.createElement("div");
-    box.style.cssText = "background:var(--cream);border:1px solid var(--line);border-radius:8px;padding:10px 12px;";
-    box.innerHTML = `<div style="font-size:11.5px;font-weight:800;color:var(--muted);margin-bottom:4px;">${periodName(p)}のコメント</div><div style="font-size:13px;white-space:pre-wrap;">${pd.comment ? esc(pd.comment) : '<span style="color:var(--muted);">(なし)</span>'}</div>`;
-    commentWrap.appendChild(box);
-  });
-  reportCard.appendChild(commentWrap);
-  wrap.appendChild(reportCard);
-
-  // 推移グラフ + 店舗平均とのレーダーチャート比較
+/* 推移グラフ + 店舗平均とのレーダーチャート比較 */
+function buildChartCard(staffObj){
   const chartCard = document.createElement("div");
   chartCard.className = "card";
   chartCard.innerHTML = `<div style="font-weight:800;font-size:15px;margin-bottom:14px;">評価の推移と${STORE_SHORT}平均との比較</div>`;
@@ -198,8 +216,15 @@ export function renderPersonal(){
   const chartGrid = document.createElement("div");
   chartGrid.className = "chart-grid";
   chartGrid.style.cssText = "display:grid;grid-template-columns:1.3fr 1fr;gap:24px;";
+  chartGrid.appendChild(buildTotalLineBox(staffObj));
+  chartGrid.appendChild(buildRadarBox(staffObj));
 
-  // 左:合計点数の推移(4期間・店舗平均との比較)
+  chartCard.appendChild(chartGrid);
+  return chartCard;
+}
+
+/* 左:合計点数の推移(4期間・店舗平均との比較) */
+function buildTotalLineBox(staffObj){
   const lineBox = document.createElement("div");
   const lineTitle = document.createElement("div");
   lineTitle.style.cssText = "font-size:12.5px;font-weight:700;color:var(--muted);margin-bottom:8px;";
@@ -211,9 +236,11 @@ export function renderPersonal(){
   const lineSvgWrap = document.createElement("div");
   lineSvgWrap.innerHTML = buildLineChartSVG(PERIODS.map(periodName), indTotals, avgTotals, lineMax);
   lineBox.appendChild(lineSvgWrap);
-  chartGrid.appendChild(lineBox);
+  return lineBox;
+}
 
-  // 右:オペレーション15項目(①キッチン②ホール③特殊技能)のレーダーチャート
+/* 右:オペレーション15項目(①キッチン②ホール③特殊技能)のレーダーチャート */
+function buildRadarBox(staffObj){
   const radarBox = document.createElement("div");
   const radarPeriodRow = renderPeriodButtons(appState.personalChartPeriod, (p)=>{ appState.personalChartPeriod = p; render(); });
   radarPeriodRow.style.marginBottom = "6px";
@@ -232,10 +259,5 @@ export function renderPersonal(){
     <span style="display:inline-flex;align-items:center;gap:6px;"><span style="width:16px;height:0;border-top:2px dashed var(--muted);display:inline-block;"></span>${STORE_SHORT}平均</span>
   `;
   radarBox.appendChild(radarLegend);
-  chartGrid.appendChild(radarBox);
-
-  chartCard.appendChild(chartGrid);
-  wrap.appendChild(chartCard);
-
-  return wrap;
+  return radarBox;
 }

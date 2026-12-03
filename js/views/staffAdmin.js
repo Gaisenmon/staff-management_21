@@ -9,8 +9,8 @@ import { staffRef, snapshotOrAbort, saveState } from "../store.js?v=20261202f";
 import { evaluatorCandidates, assignedEvaluatorOf, isCurrentUserAdmin } from "../access.js?v=20261202f";
 import { esc, showToast, showModal } from "../ui.js?v=20261202e";
 import { appState } from "../app-state.js?v=20261202d";
-import { renderBackupCard } from "./backup.js?v=20261202d";
-import { showInputModal, createLoginAccount, bulkLoginTargets, canBulkLogin, openBulkLoginModal, logGenericChange, render } from "../main.js?v=20261202f";
+import { renderBackupCard } from "./backup.js?v=20261202e";
+import { showInputModal, createLoginAccount, bulkLoginTargets, canBulkLogin, openBulkLoginModal, logGenericChange, render } from "../main.js?v=20261202g";
 
 /* ============================== スタッフマスタ ============================== */
 /* ---- 新しい店舗のスタッフを Excel からまとめて登録する(店舗の立ち上げ用) ----

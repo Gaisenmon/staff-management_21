@@ -1,4 +1,4 @@
-/* 自己評価の画面(一般スタッフ専用)(リファクタリング回4の12。2026-12-02 に js/main.js からそのまま移した)。
+/* 自己評価の画面(一般スタッフ専用)(リファクタリング回4の12。2026-12-02 に js/main.js からそのまま移した。回4の26(2026-12-03)で、長い renderMySelfEval を画面の区切りごとの関数に分けた)。
    main.js とお互いに読み込み合っている。このファイルのいちばん外側(関数の外)では main.js の名前を使わない(読み込みの途中で、まだ用意できていないことがある)。
    変えたら、読み込んでいる所("selfEval.js?v=" で探す。main.js のことも、ほかの画面のファイルのこともある)をすべて同じ値に新しくし、読み込む側のファイルも変わったことになるので、その読み込み元の ?v= も同じように新しくする(最後は index.html と views/ の main.js?v=。"main.js?v=" で探す) */
 import { CATEGORIES, periodName, periodFull, emptyScores, emptyPeriods } from "../model.js?v=20261202f";
@@ -6,11 +6,12 @@ import { saveState } from "../store.js?v=20261202f";
 import { currentStaffObj } from "../access.js?v=20261202f";
 import { esc, markDirty, clearDirty } from "../ui.js?v=20261202e";
 import { appState } from "../app-state.js?v=20261202d";
-import { guardedNavigate, renderPeriodButtons, render, serverPeriod, buildScoreChipTable } from "../main.js?v=20261202f";
+import { guardedNavigate, renderPeriodButtons, render, serverPeriod, buildScoreChipTable } from "../main.js?v=20261202g";
 
 /* ============================== 自己評価(一般スタッフ専用) ============================== */
 let selfEvalSnapshot = null;
 let mySelfStepDir = 0;    // 手順を移った直後の1回の描画だけ 1(次へ)/-1(戻る)。送り込む向きに使う
+/* 画面全体の組み立て(回4の26(2026-12-03)で、長かったこの関数を、画面の区切りごとの関数に分けた。動きは変えていない) */
 export function renderMySelfEval(){
   const wrap = document.createElement("div");
   const me = currentStaffObj();
@@ -55,14 +56,31 @@ export function renderMySelfEval(){
   // 手順を移っても保存はしない(点数は手元に残り、提出で保存。別の画面へ移るときは今までどおり確認が出る)
   const stepCount = CATEGORIES.length;
   appState.mySelfStep = Math.min(Math.max(appState.mySelfStep, 0), stepCount - 1);
-  const goStep = (i)=>{
-    if(i === appState.mySelfStep) return;
-    mySelfStepDir = i > appState.mySelfStep ? 1 : -1;
-    appState.mySelfStep = i;
-    render();
-    window.scrollTo(0, 0);
-  };
   card.style.overflowX = "clip"; // 手順を移るときの送り込みで、横スクロールが出ないように(hidden だと下の固定ボタン行の sticky が効かない)
+  card.appendChild(buildStepper());
+
+  const tableWrap = buildScoreChipTable(pd.selfScores, {onChange: markDirty, cats: [CATEGORIES[appState.mySelfStep]]});
+  if(mySelfStepDir) tableWrap.classList.add(mySelfStepDir > 0 ? "step-in-next" : "step-in-prev");
+  mySelfStepDir = 0; // 他の端末の更新などによる描き直しでは動かさない
+  card.appendChild(tableWrap);
+
+  card.appendChild(buildStepActions(pd, stepCount));
+  wrap.appendChild(card);
+  return wrap;
+}
+
+/* 手順 i へ移る(移っても保存はしない) */
+function goStep(i){
+  if(i === appState.mySelfStep) return;
+  mySelfStepDir = i > appState.mySelfStep ? 1 : -1;
+  appState.mySelfStep = i;
+  render();
+  window.scrollTo(0, 0);
+}
+
+/* 手順の表示(「手順 n/5」と区分名、押すとその手順へ移る帯) */
+function buildStepper(){
+  const stepCount = CATEGORIES.length;
   const stepper = document.createElement("div");
   stepper.className = "self-stepper";
   const stepLabel = document.createElement("div");
@@ -81,13 +99,11 @@ export function renderMySelfEval(){
     bar.appendChild(seg);
   });
   stepper.appendChild(bar);
-  card.appendChild(stepper);
+  return stepper;
+}
 
-  const tableWrap = buildScoreChipTable(pd.selfScores, {onChange: markDirty, cats: [CATEGORIES[appState.mySelfStep]]});
-  if(mySelfStepDir) tableWrap.classList.add(mySelfStepDir > 0 ? "step-in-next" : "step-in-prev");
-  mySelfStepDir = 0; // 他の端末の更新などによる描き直しでは動かさない
-  card.appendChild(tableWrap);
-
+/* 下の固定ボタン行:「戻る」と、最後の手順以外は「次へ」、最後の手順では「提出する」 */
+function buildStepActions(pd, stepCount){
   const saveRow = document.createElement("div");
   saveRow.className = "sticky-actions";
   const isLast = appState.mySelfStep === stepCount - 1;
@@ -106,9 +122,7 @@ export function renderMySelfEval(){
     nextBtn.textContent = `次へ:${CATEGORIES[appState.mySelfStep+1].label}`;
     nextBtn.onclick = ()=> goStep(appState.mySelfStep + 1);
     saveRow.appendChild(nextBtn);
-    card.appendChild(saveRow);
-    wrap.appendChild(card);
-    return wrap;
+    return saveRow;
   }
   const note = document.createElement("span");
   note.className = "note";
@@ -127,8 +141,5 @@ export function renderMySelfEval(){
     render();
   };
   saveRow.appendChild(saveBtn);
-  card.appendChild(saveRow);
-
-  wrap.appendChild(card);
-  return wrap;
+  return saveRow;
 }

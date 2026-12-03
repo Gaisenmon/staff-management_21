@@ -6,8 +6,8 @@ import { snapshotOrAbort, saveState } from "../store.js?v=20261202f";
 import { evalStatus, EVAL_STATUS_LABEL, isCurrentUserAdmin } from "../access.js?v=20261202f";
 import { esc, showToast, showModal } from "../ui.js?v=20261202e";
 import { appState } from "../app-state.js?v=20261202d";
-import { openEntryFor } from "./home.js?v=20261202d";
-import { showChoiceModal, diffAndLog, guardedNavigate, renderPeriodButtons, render } from "../main.js?v=20261202f";
+import { openEntryFor } from "./home.js?v=20261202e";
+import { showChoiceModal, diffAndLog, guardedNavigate, renderPeriodButtons, render } from "../main.js?v=20261202g";
 
 /* ---------- ATS評価ダッシュボード ---------- */
 const sortState = { col:"code", dir:"asc" };

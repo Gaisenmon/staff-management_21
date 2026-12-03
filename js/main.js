@@ -20,18 +20,18 @@ import { appState } from "./app-state.js?v=20261202d";
 /* 画面ごとのファイル(js/views/)。?v= はそのファイルを変えるたびに、読み込んでいる所(ほかの画面のファイルから読み込まれることもある。"○○.js?v=" で探す)をすべて新しくする。
    読み込む側の画面のファイルも変わったことになるので、ここのその画面の ?v= も上げ、main.js も変わったことになるので index.html と views/ の main.js?v= も上げる("main.js?v=" で探す) */
 import { renderGuideline } from "./views/guideline.js?v=20261202b";
-import { renderHistory } from "./views/history.js?v=20261202e";
-import { renderMyNotes } from "./views/notes.js?v=20261202d";
-import { renderMyPage } from "./views/mypage.js?v=20261202d";
-import { renderHomeAdmin, renderHomeGeneral } from "./views/home.js?v=20261202d";
-import { renderGoalTraining } from "./views/goal.js?v=20261202d";
-import { renderDashboard } from "./views/dashboard.js?v=20261202c";
-import { refreshEditBaselines, renderEntry } from "./views/entry.js?v=20261202c";
-import { renderMySelfEval } from "./views/selfEval.js?v=20261202c";
-import { renderPersonal } from "./views/personal.js?v=20261202b";
-import { renderAnalysis } from "./views/analysis.js?v=20261202b";
-import { shiftDataCache, renderShifts } from "./views/shifts.js?v=20261202b";
-import { renderStaffAdmin } from "./views/staffAdmin.js?v=20261202b";
+import { renderHistory } from "./views/history.js?v=20261202f";
+import { renderMyNotes } from "./views/notes.js?v=20261202e";
+import { renderMyPage } from "./views/mypage.js?v=20261202e";
+import { renderHomeAdmin, renderHomeGeneral } from "./views/home.js?v=20261202e";
+import { renderGoalTraining } from "./views/goal.js?v=20261202e";
+import { renderDashboard } from "./views/dashboard.js?v=20261202d";
+import { refreshEditBaselines, renderEntry } from "./views/entry.js?v=20261202d";
+import { renderMySelfEval } from "./views/selfEval.js?v=20261202d";
+import { renderPersonal } from "./views/personal.js?v=20261202c";
+import { renderAnalysis } from "./views/analysis.js?v=20261202c";
+import { shiftDataCache, renderShifts } from "./views/shifts.js?v=20261202c";
+import { renderStaffAdmin } from "./views/staffAdmin.js?v=20261202c";
 
 document.getElementById("login-store").textContent = `${STORE_NAME}:続けるにはログインが必要です`; // 同じページで複数の店舗を開くので、どの店舗かをログイン前に見せる
 
