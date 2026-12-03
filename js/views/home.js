@@ -57,6 +57,7 @@ const GENERAL_MENU_DESC = {
   myPage:"評価結果の確認と次回の目標", mySelfEval:"自分で自分を評価する", myNotes:"気づいたことを記録する", guideline:"評価の基準",
 };
 
+/* 画面全体の組み立て(回4の28(2026-12-03)で、長かったこの関数を、カードごとの関数に分けた。動きは変えていない) */
 export function renderHomeAdmin(){
   const wrap = document.createElement("div");
   const me = currentStaffObj();
@@ -66,104 +67,116 @@ export function renderHomeAdmin(){
   // 自分の担当(評価者の場合)
   const myAssignees = me ? assigneesOf(me.id) : [];
   if(me && (me.isEvaluator || myAssignees.length)){
-    const mine = myAssignees;
-    const card = document.createElement("div");
-    card.className = "card";
-    const byStatus = {todo:[], doing:[], done:[], skip:[]};
-    mine.forEach(s=> byStatus[evalStatus(s, appState.selectedYear, appState.homePeriod)].push(s));
-    const canConfirm = isCurrentUserAdmin(); // 確定できない評価者は、入力が済めば自分のやることは完了
-    const remaining = byStatus.todo.length + (canConfirm ? byStatus.doing.length : 0);
-    const newSelf = new Set(selfNews(me, appState.selectedYear, appState.homePeriod).map(s=>s.id));
-    const submittedCount = mine.filter(s=> s.yearData?.[appState.selectedYear]?.[appState.homePeriod]?.selfSubmitted).length;
-    // 自己評価の提出状況(出した・まだ)と、新しく出た人のNEW
-    const selfExtra = s=>{
-      const on = !!s.yearData?.[appState.selectedYear]?.[appState.homePeriod]?.selfSubmitted;
-      return (newSelf.has(s.id) ? `<span class="new-tag">NEW</span>` : "") + `<span class="self-chip${on?" on":""}">${on ? "自己評価 済" : "自己評価 未"}</span>`;
-    };
-    card.innerHTML = `<div class="home-card-title">あなたの担当(${periodName(appState.homePeriod)})</div>
-      <div class="home-card-sub">${mine.length===0 ? "担当が割り当てられていません。" : remaining===0 ? (canConfirm ? `担当${mine.length}人の評価はすべて確定しています。` : `担当${mine.length}人の入力はすべて終わっています。確定は管理者が行います。`) : `担当${mine.length}人のうち、残り${remaining}人です。`}${mine.length ? ` 自己評価の提出は${submittedCount}/${mine.length}人です。` : ""}${newSelf.size ? `<br><strong style="color:#B23A2E;">新しく自己評価を出した人が${newSelf.size}人います。</strong>` : ""}</div>`;
-    // 担当の人からの新しいチャット(押すと目標・教育のチャットを開く)
-    const chatNews = assigneeNoteNews(me);
-    if(chatNews.length){
-      const head = document.createElement("div");
-      head.className = "todo-group-head";
-      head.textContent = `新しいメッセージ(${chatNews.length}件)`;
-      card.appendChild(head);
-      const byStaff = new Map();
-      chatNews.forEach(({staff})=> byStaff.set(staff.id, {staff, count: (byStaff.get(staff.id)?.count || 0) + 1}));
-      byStaff.forEach(({staff, count})=> card.appendChild(todoRow(staff, "doing", ()=> guardedNavigate(()=> openChatFor(staff.id)), `${count}件`, `<span class="new-tag">NEW</span>`)));
-    }
-    const groups = canConfirm ? [["todo","未入力"], ["doing","入力中・確定待ち"]] : [["todo","未入力"]];
-    groups.forEach(([key,label])=>{
-      if(byStatus[key].length===0) return;
-      const head = document.createElement("div");
-      head.className = "todo-group-head";
-      head.textContent = `${label}(${byStatus[key].length})`;
-      card.appendChild(head);
-      byStatus[key].forEach(s=> card.appendChild(todoRow(s, key, ()=>openEntryFor(s.id, appState.homePeriod), null, selfExtra(s))));
-    });
-    const doneList = canConfirm ? [...byStatus.done, ...byStatus.skip] : [...byStatus.doing, ...byStatus.done, ...byStatus.skip];
-    if(doneList.length){
-      const det = document.createElement("details");
-      if(doneList.some(s=> newSelf.has(s.id))) det.open = true; // 入力済みの人が自己評価を出し直したときも見落とさない
-      det.innerHTML = `<summary class="todo-group-head" style="cursor:pointer;">${canConfirm ? "確定済み・対象外" : "入力済み・確定済み"}(${doneList.length})</summary>`;
-      doneList.forEach(s=>{
-        const st = evalStatus(s, appState.selectedYear, appState.homePeriod);
-        det.appendChild(todoRow(s, st==="doing" ? "done" : st, ()=>openEntryFor(s.id, appState.homePeriod), st==="doing" ? "入力済み" : null, selfExtra(s)));
-      });
-      card.appendChild(det);
-    }
-    wrap.appendChild(card);
+    wrap.appendChild(buildMyAssigneesCard(me, myAssignees));
   }
-
   // 全体の進み具合(管理者)
   if(isCurrentUserAdmin()){
-    const card = document.createElement("div");
-    card.className = "card";
-    const all = activeEvaluatees();
-    const doneCount = all.filter(s=>["done","skip"].includes(evalStatus(s, appState.selectedYear, appState.homePeriod))).length;
-    const pct = all.length ? Math.round(doneCount/all.length*100) : 0;
-    card.innerHTML = `<div class="home-card-title">全体の進み具合(${periodName(appState.homePeriod)})</div>
+    wrap.appendChild(buildOverallProgressCard());
+  }
+  wrap.appendChild(buildAdminMenuCard());
+  return wrap;
+}
+
+/* 「あなたの担当」のカード(評価者・担当がいる人):残りの人数、新しいメッセージ、状態ごとの一覧 */
+function buildMyAssigneesCard(me, myAssignees){
+  const mine = myAssignees;
+  const card = document.createElement("div");
+  card.className = "card";
+  const byStatus = {todo:[], doing:[], done:[], skip:[]};
+  mine.forEach(s=> byStatus[evalStatus(s, appState.selectedYear, appState.homePeriod)].push(s));
+  const canConfirm = isCurrentUserAdmin(); // 確定できない評価者は、入力が済めば自分のやることは完了
+  const remaining = byStatus.todo.length + (canConfirm ? byStatus.doing.length : 0);
+  const newSelf = new Set(selfNews(me, appState.selectedYear, appState.homePeriod).map(s=>s.id));
+  const submittedCount = mine.filter(s=> s.yearData?.[appState.selectedYear]?.[appState.homePeriod]?.selfSubmitted).length;
+  // 自己評価の提出状況(出した・まだ)と、新しく出た人のNEW
+  const selfExtra = s=>{
+    const on = !!s.yearData?.[appState.selectedYear]?.[appState.homePeriod]?.selfSubmitted;
+    return (newSelf.has(s.id) ? `<span class="new-tag">NEW</span>` : "") + `<span class="self-chip${on?" on":""}">${on ? "自己評価 済" : "自己評価 未"}</span>`;
+  };
+  card.innerHTML = `<div class="home-card-title">あなたの担当(${periodName(appState.homePeriod)})</div>
+      <div class="home-card-sub">${mine.length===0 ? "担当が割り当てられていません。" : remaining===0 ? (canConfirm ? `担当${mine.length}人の評価はすべて確定しています。` : `担当${mine.length}人の入力はすべて終わっています。確定は管理者が行います。`) : `担当${mine.length}人のうち、残り${remaining}人です。`}${mine.length ? ` 自己評価の提出は${submittedCount}/${mine.length}人です。` : ""}${newSelf.size ? `<br><strong style="color:#B23A2E;">新しく自己評価を出した人が${newSelf.size}人います。</strong>` : ""}</div>`;
+  // 担当の人からの新しいチャット(押すと目標・教育のチャットを開く)
+  const chatNews = assigneeNoteNews(me);
+  if(chatNews.length){
+    const head = document.createElement("div");
+    head.className = "todo-group-head";
+    head.textContent = `新しいメッセージ(${chatNews.length}件)`;
+    card.appendChild(head);
+    const byStaff = new Map();
+    chatNews.forEach(({staff})=> byStaff.set(staff.id, {staff, count: (byStaff.get(staff.id)?.count || 0) + 1}));
+    byStaff.forEach(({staff, count})=> card.appendChild(todoRow(staff, "doing", ()=> guardedNavigate(()=> openChatFor(staff.id)), `${count}件`, `<span class="new-tag">NEW</span>`)));
+  }
+  const groups = canConfirm ? [["todo","未入力"], ["doing","入力中・確定待ち"]] : [["todo","未入力"]];
+  groups.forEach(([key,label])=>{
+    if(byStatus[key].length===0) return;
+    const head = document.createElement("div");
+    head.className = "todo-group-head";
+    head.textContent = `${label}(${byStatus[key].length})`;
+    card.appendChild(head);
+    byStatus[key].forEach(s=> card.appendChild(todoRow(s, key, ()=>openEntryFor(s.id, appState.homePeriod), null, selfExtra(s))));
+  });
+  const doneList = canConfirm ? [...byStatus.done, ...byStatus.skip] : [...byStatus.doing, ...byStatus.done, ...byStatus.skip];
+  if(doneList.length){
+    const det = document.createElement("details");
+    if(doneList.some(s=> newSelf.has(s.id))) det.open = true; // 入力済みの人が自己評価を出し直したときも見落とさない
+    det.innerHTML = `<summary class="todo-group-head" style="cursor:pointer;">${canConfirm ? "確定済み・対象外" : "入力済み・確定済み"}(${doneList.length})</summary>`;
+    doneList.forEach(s=>{
+      const st = evalStatus(s, appState.selectedYear, appState.homePeriod);
+      det.appendChild(todoRow(s, st==="doing" ? "done" : st, ()=>openEntryFor(s.id, appState.homePeriod), st==="doing" ? "入力済み" : null, selfExtra(s)));
+    });
+    card.appendChild(det);
+  }
+  return card;
+}
+
+/* 「全体の進み具合」のカード(管理者):確定の割合、評価者ごとの状況、担当が決まっていない人 */
+function buildOverallProgressCard(){
+  const card = document.createElement("div");
+  card.className = "card";
+  const all = activeEvaluatees();
+  const doneCount = all.filter(s=>["done","skip"].includes(evalStatus(s, appState.selectedYear, appState.homePeriod))).length;
+  const pct = all.length ? Math.round(doneCount/all.length*100) : 0;
+  card.innerHTML = `<div class="home-card-title">全体の進み具合(${periodName(appState.homePeriod)})</div>
       <div style="font-size:13px;font-weight:700;">確定 ${doneCount} / ${all.length}人</div>
       <div class="progress-bar"><div style="width:${pct}%"></div></div>`;
 
-    const evaluators = evaluatorCandidates();
-    evaluators.forEach(ev=>{
-      const list = assigneesOf(ev.id);
-      if(list.length===0) return;
-      const st = list.map(s=>evalStatus(s, appState.selectedYear, appState.homePeriod));
-      const n = k => st.filter(x=>x===k).length;
-      const row = document.createElement("div");
-      row.className = "assign-row";
-      row.innerHTML = `<div class="nm">${esc(ev.name)}</div>
+  const evaluators = evaluatorCandidates();
+  evaluators.forEach(ev=>{
+    const list = assigneesOf(ev.id);
+    if(list.length===0) return;
+    const st = list.map(s=>evalStatus(s, appState.selectedYear, appState.homePeriod));
+    const n = k => st.filter(x=>x===k).length;
+    const row = document.createElement("div");
+    row.className = "assign-row";
+    row.innerHTML = `<div class="nm">${esc(ev.name)}</div>
         <span class="st-chip todo" style="${n("todo")?"":"visibility:hidden"}">未入力 ${n("todo")}</span>
         <span class="st-chip doing" style="${n("doing")?"":"visibility:hidden"}">入力中 ${n("doing")}</span>
         <span class="st-chip done">確定 ${n("done")+n("skip")}/${list.length}</span>`;
-      card.appendChild(row);
-    });
+    card.appendChild(row);
+  });
 
-    const unassigned = all.filter(s=>!assignedEvaluatorOf(s));
-    if(unassigned.length){
-      const task = document.createElement("div");
-      task.className = "home-task";
-      task.style.marginTop = "12px";
-      task.innerHTML = `<div class="msg">評価担当が決まっていない人が${unassigned.length}人います</div>`;
-      const go = document.createElement("button");
-      go.className = "btn-ghost";
-      go.textContent = "担当を割り当てる";
-      go.onclick = ()=>{ appState.activeTab = "staffAdmin"; render(); };
-      task.appendChild(go);
-      card.appendChild(task);
-    }
-    wrap.appendChild(card);
+  const unassigned = all.filter(s=>!assignedEvaluatorOf(s));
+  if(unassigned.length){
+    const task = document.createElement("div");
+    task.className = "home-task";
+    task.style.marginTop = "12px";
+    task.innerHTML = `<div class="msg">評価担当が決まっていない人が${unassigned.length}人います</div>`;
+    const go = document.createElement("button");
+    go.className = "btn-ghost";
+    go.textContent = "担当を割り当てる";
+    go.onclick = ()=>{ appState.activeTab = "staffAdmin"; render(); };
+    task.appendChild(go);
+    card.appendChild(task);
   }
+  return card;
+}
 
+function buildAdminMenuCard(){
   const menuCard = document.createElement("div");
   menuCard.className = "card";
   menuCard.innerHTML = `<div class="home-card-title" style="margin-bottom:12px;">メニュー</div>`;
   menuCard.appendChild(menuGrid(ADMIN_TABS.filter(t=>t.id!=="home").map(t=>({id:t.id, label:t.label, desc:ADMIN_MENU_DESC[t.id]||""}))));
-  wrap.appendChild(menuCard);
-  return wrap;
+  return menuCard;
 }
 
 export function renderHomeGeneral(){

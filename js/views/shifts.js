@@ -195,6 +195,7 @@ const SKILL_CHECK_EXCLUDED_HOURS = [9, 10, 22];
 // タブをまたいで判定基準がこっそり変わらないようにする)。初回はnullでrenderShiftSkillCheck内で初期化。
 let shiftSkillYear = null;
 let shiftSkillPeriod = null;
+/* (回4の27(2026-12-03)で、長かったこの関数を、評価基準の行・勤務の区間の読み取り・不足の判定に分けた。動きは変えていない) */
 function renderShiftSkillCheck(date){
   if(shiftSkillYear === null) shiftSkillYear = appState.selectedYear;
   if(shiftSkillPeriod === null) shiftSkillPeriod = appState.dashboardPeriod;
@@ -204,7 +205,51 @@ function renderShiftSkillCheck(date){
   title.style.cssText = "font-weight:800;font-size:15px;margin-bottom:10px;";
   title.textContent = "不足ポジション検知";
   container.appendChild(title);
+  container.appendChild(buildSkillCriteriaRow());
 
+  const shiftData = shiftDataCache[date];
+  if(!shiftData){
+    container.appendChild(emptyNote(`${date}のシフトデータがまだありません`));
+    return container;
+  }
+
+  const staffSegments = shiftStaffSegments(shiftData);
+  let minHour = Infinity, maxHour = -Infinity;
+  staffSegments.forEach(s=> s.segments.forEach(seg=>{
+    minHour = Math.min(minHour, Math.floor(seg.startMin/60));
+    maxHour = Math.max(maxHour, Math.ceil(seg.endMin/60));
+  }));
+  if(!isFinite(minHour)){
+    container.appendChild(emptyNote("この日は誰も勤務していません"));
+    return container;
+  }
+
+  const findings = findSkillShortages(staffSegments, minHour, maxHour);
+  if(findings.length === 0){
+    container.appendChild(emptyNote("検出された不足はありません"));
+    return container;
+  }
+
+  findings.sort((a,b)=> a.hour - b.hour);
+  findings.forEach(f=>{
+    const row = document.createElement("div");
+    row.style.cssText = "padding:10px 4px;border-bottom:1px solid var(--line);";
+    row.innerHTML = `<div style="font-weight:800;font-size:13px;">${hourLabel(f.hour)} ・ ${f.catLabel} ・ <span style="color:#B23A2E;">${f.itemName}ができる人が0人</span></div><div style="font-size:12px;color:var(--muted);margin-top:3px;">配置されている人:${f.presentNames.map(esc).join("、")}</div>`;
+    container.appendChild(row);
+  });
+
+  return container;
+}
+
+function emptyNote(text){
+  const empty = document.createElement("div");
+  empty.className = "empty";
+  empty.textContent = text;
+  return empty;
+}
+
+/* 評価基準(年度と評価時期)の選択 */
+function buildSkillCriteriaRow(){
   const criteriaRow = document.createElement("div");
   criteriaRow.style.cssText = "display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px;";
   const criteriaLabel = document.createElement("span");
@@ -225,19 +270,13 @@ function renderShiftSkillCheck(date){
     b.onclick = ()=>{ shiftSkillPeriod = p; render(); };
     criteriaRow.appendChild(b);
   });
-  container.appendChild(criteriaRow);
+  return criteriaRow;
+}
 
-  const shiftData = shiftDataCache[date];
-  if(!shiftData){
-    const empty = document.createElement("div");
-    empty.className = "empty";
-    empty.textContent = `${date}のシフトデータがまだありません`;
-    container.appendChild(empty);
-    return container;
-  }
-
+/* シフトの人ごとの勤務の区間(分)。名前の空白を除いて、スタッフマスタの人と結びつける */
+function shiftStaffSegments(shiftData){
   const norm = s => s.replace(/\s+/g,"");
-  const staffSegments = shiftData.staff.map(s=>{
+  return shiftData.staff.map(s=>{
     const match = appState.state.staff.find(st=> norm(st.name) === norm(s.name));
     const segs = (s.segments||[]).map(seg=>({
       label: seg.label,
@@ -246,20 +285,10 @@ function renderShiftSkillCheck(date){
     })).filter(seg=> seg.startMin!==null && seg.endMin!==null);
     return { name: s.name, staffObj: match, segments: segs };
   });
+}
 
-  let minHour = Infinity, maxHour = -Infinity;
-  staffSegments.forEach(s=> s.segments.forEach(seg=>{
-    minHour = Math.min(minHour, Math.floor(seg.startMin/60));
-    maxHour = Math.max(maxHour, Math.ceil(seg.endMin/60));
-  }));
-  if(!isFinite(minHour)){
-    const empty = document.createElement("div");
-    empty.className = "empty";
-    empty.textContent = "この日は誰も勤務していません";
-    container.appendChild(empty);
-    return container;
-  }
-
+/* 1時間ごと・ホールとキッチンごとに、いる人の中に★の付く人が0人の項目を集める */
+function findSkillShortages(staffSegments, minHour, maxHour){
   const CATS = [
     { label:"ホール", items: CATEGORIES.find(c=>c.id==="hall").items },
     { label:"キッチン", items: CATEGORIES.find(c=>c.id==="kitchen").items },
@@ -287,24 +316,7 @@ function renderShiftSkillCheck(date){
       });
     });
   }
-
-  if(findings.length === 0){
-    const empty = document.createElement("div");
-    empty.className = "empty";
-    empty.textContent = "検出された不足はありません";
-    container.appendChild(empty);
-    return container;
-  }
-
-  findings.sort((a,b)=> a.hour - b.hour);
-  findings.forEach(f=>{
-    const row = document.createElement("div");
-    row.style.cssText = "padding:10px 4px;border-bottom:1px solid var(--line);";
-    row.innerHTML = `<div style="font-weight:800;font-size:13px;">${hourLabel(f.hour)} ・ ${f.catLabel} ・ <span style="color:#B23A2E;">${f.itemName}ができる人が0人</span></div><div style="font-size:12px;color:var(--muted);margin-top:3px;">配置されている人:${f.presentNames.map(esc).join("、")}</div>`;
-    container.appendChild(row);
-  });
-
-  return container;
+  return findings;
 }
 
 /* 画面全体の組み立て(回4の23(2026-12-03)で、長かったこの関数を、画面の区切りごとの関数に分けた。動きは変えていない) */
