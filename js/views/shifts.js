@@ -1,4 +1,4 @@
-/* シフトデータの画面(Excel の取り込み・日別の表・シフト×スキル充足チェック)(リファクタリング回4の17。2026-12-02 に js/main.js からそのまま移した)。
+/* シフトデータの画面(Excel の取り込み・日別の表・シフト×スキル充足チェック)(リファクタリング回4の17。2026-12-02 に js/main.js からそのまま移した。回4の23(2026-12-03)で、長い renderShifts を画面の区切りごとの関数に分けた)。
    main.js とお互いに読み込み合っている。このファイルのいちばん外側(関数の外)では main.js の名前を使わない(読み込みの途中で、まだ用意できていないことがある)。
    変えたら、読み込んでいる所("shifts.js?v=" で探す。main.js のことも、ほかの画面のファイルのこともある)をすべて同じ値に新しくし、読み込む側のファイルも変わったことになるので、その読み込み元の ?v= も同じように新しくする(最後は index.html と views/ の main.js?v=。"main.js?v=" で探す)
    このファイルの中で、stores/{店舗}/shifts・shiftDates のパスを直接組み立てている(store.js の外にあるパス)。パスを変える前に利用者の承認を得る。 */
@@ -307,6 +307,7 @@ function renderShiftSkillCheck(date){
   return container;
 }
 
+/* 画面全体の組み立て(回4の23(2026-12-03)で、長かったこの関数を、画面の区切りごとの関数に分けた。動きは変えていない) */
 export function renderShifts(){
   const wrap = document.createElement("div");
   const h = document.createElement("h2");
@@ -314,6 +315,39 @@ export function renderShifts(){
   h.textContent = "シフトデータ";
   wrap.appendChild(h);
 
+  if(isCurrentUserAdmin()){
+    wrap.appendChild(buildUploadCard());
+  }
+
+  ensureShiftDateListLoaded();
+  wrap.appendChild(buildDateListCard());
+
+  // 選択中の日付のデータをFirebaseから(初回のみ)取得してキャッシュする
+  ensureShiftDataLoaded(shiftSelectedDate);
+
+  const statusCard = document.createElement("div");
+  statusCard.className = "card";
+  const currentData = shiftDataCache[shiftSelectedDate];
+  statusCard.innerHTML = currentData
+    ? `<div style="font-size:13px;color:var(--muted);">${shiftSelectedDate}分:取り込み済み(${currentData.staff.length}名)</div>`
+    : isValidShiftDate(shiftSelectedDate)
+      ? `<div class="empty">${shiftSelectedDate}のシフトはまだ取り込まれていません</div>`
+      : `<div class="empty">日付を選んでください</div>`;
+  wrap.appendChild(statusCard);
+
+  if(currentData){
+    wrap.appendChild(buildGridCard(currentData));
+    const skillCheckCard = document.createElement("div");
+    skillCheckCard.className = "card";
+    skillCheckCard.appendChild(renderShiftSkillCheck(shiftSelectedDate));
+    wrap.appendChild(skillCheckCard);
+  }
+
+  return wrap;
+}
+
+/* 「日別シフトを挿入・保存」のカード(管理者だけ) */
+function buildUploadCard(){
   const uploadCard = document.createElement("div");
   uploadCard.className = "card";
   uploadCard.innerHTML = `<div style="font-weight:800;margin-bottom:10px;">日別シフトを挿入・保存</div>`;
@@ -364,59 +398,7 @@ export function renderShifts(){
       shiftUploadStatus = {type:"error", message:"Excel読み込み機能の読み込みに失敗しました。ページを再読み込みしてください。"};
       render(); return;
     }
-    const targetDate = shiftSelectedDate;
-    const reader = new FileReader();
-    reader.onload = async (e)=>{
-      try{
-        const data = new Uint8Array(e.target.result);
-        const workbook = window.XLSX.read(data, {type:"array", cellStyles:true});
-        const parsed = parseShiftWorkbook(workbook);
-        if(parsed.staff.length === 0){
-          shiftUploadStatus = {type:"error", message:"スタッフの行が見つかりませんでした。ファイル形式をご確認ください。"};
-          render();
-          return;
-        }
-        /* すでに取り込んである日なら、置き換える前に確かめる。ファイル名から日付が自動で入るので、
-           別の日のファイルを選ぶと気づかないまま前のデータが消えていたため。
-           他の端末が取り込んだ分もあるので、手元の一覧ではなくサーバーに聞く */
-        const [idxSnap, prevAtSnap] = await Promise.all([
-          get(ref(db, `stores/${STORE_ID}/shiftDates/${targetDate}`)),
-          get(ref(db, `stores/${STORE_ID}/shifts/${targetDate}/uploadedAt`)),
-        ]);
-        const write = async (replacing)=>{
-          try{
-            const payload = { ...parsed, uploadedAt: new Date().toISOString() };
-            await set(ref(db, `stores/${STORE_ID}/shifts/${targetDate}`), payload);
-            await set(ref(db, `stores/${STORE_ID}/shiftDates/${targetDate}`), Date.now()); // 取り込んだ時刻(他端末が再取り込みに気づけるように)
-            shiftDataCache[targetDate] = payload;
-            if(appState.shiftDateListCache !== null && !appState.shiftDateListCache.includes(targetDate)){
-              appState.shiftDateListCache.push(targetDate);
-              appState.shiftDateListCache.sort();
-            }
-            if(replacing){
-              // 削除と同じく、置き換えたことを変更履歴に残す
-              logGenericChange("(シフトデータ)", "置き換え", targetDate, `${parsed.staff.length}名分`);
-              saveState();
-            }
-            shiftUploadStatus = {type:"success", message:`${targetDate}のシフトを${replacing ? "置き換えました" : "取り込みました"}(${parsed.staff.length}名分)。`};
-          }catch(err){
-            console.error(err);
-            shiftUploadStatus = {type:"error", message:"取り込みに失敗しました:" + (err.message||"")};
-          }
-          render();
-        };
-        if(!idxSnap.exists() && !prevAtSnap.exists()){ await write(false); return; }
-        const prevAt = prevAtSnap.val();
-        const prevLabel = prevAt ? `(前回の取り込み:${new Date(prevAt).toLocaleString("ja-JP",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"})})` : "";
-        showModal(`${targetDate}のシフトは取り込み済みです${prevLabel}。\n選んだファイルの内容(${parsed.staff.length}名分)で置き換えますか?前のデータは元に戻せません。`,
-          ()=>{ write(true); }, {confirmLabel:"置き換える"});
-      }catch(err){
-        console.error(err);
-        shiftUploadStatus = {type:"error", message:"取り込みに失敗しました:" + (err.message||"")};
-        render();
-      }
-    };
-    reader.readAsArrayBuffer(file);
+    importShiftFile(file, shiftSelectedDate);
   };
   uploadCard.appendChild(uploadBtn);
 
@@ -426,11 +408,67 @@ export function renderShifts(){
     statusEl.textContent = shiftUploadStatus.message;
     uploadCard.appendChild(statusEl);
   }
-  if(isCurrentUserAdmin()){
-    wrap.appendChild(uploadCard);
-  }
+  return uploadCard;
+}
 
-  ensureShiftDateListLoaded();
+/* 「挿入」:Excel を読んで、その日のシフトとして保存する */
+function importShiftFile(file, targetDate){
+  const reader = new FileReader();
+  reader.onload = async (e)=>{
+    try{
+      const data = new Uint8Array(e.target.result);
+      const workbook = window.XLSX.read(data, {type:"array", cellStyles:true});
+      const parsed = parseShiftWorkbook(workbook);
+      if(parsed.staff.length === 0){
+        shiftUploadStatus = {type:"error", message:"スタッフの行が見つかりませんでした。ファイル形式をご確認ください。"};
+        render();
+        return;
+      }
+      /* すでに取り込んである日なら、置き換える前に確かめる。ファイル名から日付が自動で入るので、
+         別の日のファイルを選ぶと気づかないまま前のデータが消えていたため。
+         他の端末が取り込んだ分もあるので、手元の一覧ではなくサーバーに聞く */
+      const [idxSnap, prevAtSnap] = await Promise.all([
+        get(ref(db, `stores/${STORE_ID}/shiftDates/${targetDate}`)),
+        get(ref(db, `stores/${STORE_ID}/shifts/${targetDate}/uploadedAt`)),
+      ]);
+      const write = async (replacing)=>{
+        try{
+          const payload = { ...parsed, uploadedAt: new Date().toISOString() };
+          await set(ref(db, `stores/${STORE_ID}/shifts/${targetDate}`), payload);
+          await set(ref(db, `stores/${STORE_ID}/shiftDates/${targetDate}`), Date.now()); // 取り込んだ時刻(他端末が再取り込みに気づけるように)
+          shiftDataCache[targetDate] = payload;
+          if(appState.shiftDateListCache !== null && !appState.shiftDateListCache.includes(targetDate)){
+            appState.shiftDateListCache.push(targetDate);
+            appState.shiftDateListCache.sort();
+          }
+          if(replacing){
+            // 削除と同じく、置き換えたことを変更履歴に残す
+            logGenericChange("(シフトデータ)", "置き換え", targetDate, `${parsed.staff.length}名分`);
+            saveState();
+          }
+          shiftUploadStatus = {type:"success", message:`${targetDate}のシフトを${replacing ? "置き換えました" : "取り込みました"}(${parsed.staff.length}名分)。`};
+        }catch(err){
+          console.error(err);
+          shiftUploadStatus = {type:"error", message:"取り込みに失敗しました:" + (err.message||"")};
+        }
+        render();
+      };
+      if(!idxSnap.exists() && !prevAtSnap.exists()){ await write(false); return; }
+      const prevAt = prevAtSnap.val();
+      const prevLabel = prevAt ? `(前回の取り込み:${new Date(prevAt).toLocaleString("ja-JP",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"})})` : "";
+      showModal(`${targetDate}のシフトは取り込み済みです${prevLabel}。\n選んだファイルの内容(${parsed.staff.length}名分)で置き換えますか?前のデータは元に戻せません。`,
+        ()=>{ write(true); }, {confirmLabel:"置き換える"});
+    }catch(err){
+      console.error(err);
+      shiftUploadStatus = {type:"error", message:"取り込みに失敗しました:" + (err.message||"")};
+      render();
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+/* 「取り込み済みの日」のカード(日付を押すとその日を表示。管理者には削除の ✕ も出す) */
+function buildDateListCard(){
   const listCard = document.createElement("div");
   listCard.className = "card";
   listCard.innerHTML = `<div style="font-weight:800;margin-bottom:10px;">取り込み済みの日</div>`;
@@ -441,97 +479,82 @@ export function renderShifts(){
   } else {
     const chipWrap = document.createElement("div");
     chipWrap.style.cssText = "display:flex;flex-wrap:wrap;gap:8px;";
-    appState.shiftDateListCache.forEach(d=>{
-      const group = document.createElement("span");
-      group.style.cssText = "display:inline-flex;align-items:center;border-radius:20px;overflow:hidden;" +
-        (d===shiftSelectedDate ? "background:var(--ember);" : "border:1px solid var(--ember);");
-
-      const chip = document.createElement("button");
-      chip.textContent = d;
-      chip.style.cssText = d===shiftSelectedDate
-        ? "background:transparent;color:#fff;border:none;padding:6px 10px 6px 14px;font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit;"
-        : "background:transparent;color:var(--ember-dark);border:none;padding:6px 10px 6px 14px;font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit;";
-      chip.onclick = ()=>{ shiftSelectedDate = d; shiftUploadStatus = null; render(); };
-      group.appendChild(chip);
-
-      if(isCurrentUserAdmin()){
-        const delBtn = document.createElement("button");
-        delBtn.textContent = "✕";
-        delBtn.title = "この日のシフトを削除";
-        delBtn.style.cssText = d===shiftSelectedDate
-          ? "background:transparent;color:#fff;border:none;padding:6px 12px 6px 4px;font-size:11px;cursor:pointer;font-family:inherit;opacity:0.85;"
-          : "background:transparent;color:var(--ember-dark);border:none;padding:6px 12px 6px 4px;font-size:11px;cursor:pointer;font-family:inherit;opacity:0.7;";
-        delBtn.onclick = (e)=>{
-          e.stopPropagation();
-          showModal(`${d}のシフトデータを削除します。元に戻せません。よろしいですか?`, async ()=>{
-            try{
-              // シフト本体と日付の一覧を1回でまとめて消す(片方だけ消えた半端な状態を作らない)
-              await update(ref(db, `stores/${STORE_ID}`), {[`shifts/${d}`]: null, [`shiftDates/${d}`]: null});
-            }catch(err){
-              // 以前は失敗しても「削除しました」と表示していた
-              console.error("シフトの削除に失敗", err);
-              showModal(`${d}のシフトを削除できませんでした。\n通信状況を確認して、もう一度やり直してください。`, ()=>{}, {confirmLabel:"わかりました", cancelLabel:"閉じる"});
-              return;
-            }
-            delete shiftDataCache[d];
-            if(appState.shiftDateListCache) appState.shiftDateListCache = appState.shiftDateListCache.filter(x=>x!==d);
-            if(shiftSelectedDate === d) shiftUploadStatus = null;
-            logGenericChange("(シフトデータ)", "削除", d, "-");
-            saveState();
-            showToast(`${d}のシフトを削除しました`);
-            render();
-          }, {confirmLabel:"削除する"});
-        };
-        group.appendChild(delBtn);
-      }
-
-      chipWrap.appendChild(group);
-    });
+    appState.shiftDateListCache.forEach(d=> chipWrap.appendChild(buildDateChip(d)));
     listCard.appendChild(chipWrap);
   }
-  wrap.appendChild(listCard);
+  return listCard;
+}
 
-  // 選択中の日付のデータをFirebaseから(初回のみ)取得してキャッシュする
-  ensureShiftDataLoaded(shiftSelectedDate);
+function buildDateChip(d){
+  const group = document.createElement("span");
+  group.style.cssText = "display:inline-flex;align-items:center;border-radius:20px;overflow:hidden;" +
+    (d===shiftSelectedDate ? "background:var(--ember);" : "border:1px solid var(--ember);");
 
-  const statusCard = document.createElement("div");
-  statusCard.className = "card";
-  const currentData = shiftDataCache[shiftSelectedDate];
-  statusCard.innerHTML = currentData
-    ? `<div style="font-size:13px;color:var(--muted);">${shiftSelectedDate}分:取り込み済み(${currentData.staff.length}名)</div>`
-    : isValidShiftDate(shiftSelectedDate)
-      ? `<div class="empty">${shiftSelectedDate}のシフトはまだ取り込まれていません</div>`
-      : `<div class="empty">日付を選んでください</div>`;
-  wrap.appendChild(statusCard);
+  const chip = document.createElement("button");
+  chip.textContent = d;
+  chip.style.cssText = d===shiftSelectedDate
+    ? "background:transparent;color:#fff;border:none;padding:6px 10px 6px 14px;font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit;"
+    : "background:transparent;color:var(--ember-dark);border:none;padding:6px 10px 6px 14px;font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit;";
+  chip.onclick = ()=>{ shiftSelectedDate = d; shiftUploadStatus = null; render(); };
+  group.appendChild(chip);
 
-  if(currentData){
-    const gridCard = document.createElement("div");
-    gridCard.className = "card";
-    gridCard.innerHTML = `<div style="font-weight:800;margin-bottom:10px;">${shiftSelectedDate} のシフト表</div>`;
-    const scrollWrap = document.createElement("div");
-    scrollWrap.style.cssText = "overflow-x:auto;";
-    scrollWrap.innerHTML = buildShiftGridSVG(currentData);
-    gridCard.appendChild(scrollWrap);
-    const legendWrap = document.createElement("div");
-    legendWrap.style.cssText = "display:flex;flex-wrap:wrap;gap:14px;margin-top:12px;font-size:11.5px;color:var(--muted);";
-    const labelToColor = {};
-    Object.entries(currentData.legend || {}).forEach(([hex, label])=>{ labelToColor[label] = "#"+hex; });
-    Object.entries(labelToColor).forEach(([label, color])=>{
-      const span = document.createElement("span");
-      span.style.cssText = "display:inline-flex;align-items:center;gap:5px;";
-      span.innerHTML = `<span style="width:10px;height:10px;background:${safeColor(color)};border-radius:3px;display:inline-block;"></span>${esc(label)}`;
-      legendWrap.appendChild(span);
-    });
-    gridCard.appendChild(legendWrap);
-    wrap.appendChild(gridCard);
+  if(isCurrentUserAdmin()){
+    const delBtn = document.createElement("button");
+    delBtn.textContent = "✕";
+    delBtn.title = "この日のシフトを削除";
+    delBtn.style.cssText = d===shiftSelectedDate
+      ? "background:transparent;color:#fff;border:none;padding:6px 12px 6px 4px;font-size:11px;cursor:pointer;font-family:inherit;opacity:0.85;"
+      : "background:transparent;color:var(--ember-dark);border:none;padding:6px 12px 6px 4px;font-size:11px;cursor:pointer;font-family:inherit;opacity:0.7;";
+    delBtn.onclick = (e)=>{
+      e.stopPropagation();
+      deleteShiftDate(d);
+    };
+    group.appendChild(delBtn);
   }
+  return group;
+}
 
-  if(currentData){
-    const skillCheckCard = document.createElement("div");
-    skillCheckCard.className = "card";
-    skillCheckCard.appendChild(renderShiftSkillCheck(shiftSelectedDate));
-    wrap.appendChild(skillCheckCard);
-  }
+/* 日付の ✕:確かめてから、その日のシフトを消す */
+function deleteShiftDate(d){
+  showModal(`${d}のシフトデータを削除します。元に戻せません。よろしいですか?`, async ()=>{
+    try{
+      // シフト本体と日付の一覧を1回でまとめて消す(片方だけ消えた半端な状態を作らない)
+      await update(ref(db, `stores/${STORE_ID}`), {[`shifts/${d}`]: null, [`shiftDates/${d}`]: null});
+    }catch(err){
+      // 以前は失敗しても「削除しました」と表示していた
+      console.error("シフトの削除に失敗", err);
+      showModal(`${d}のシフトを削除できませんでした。\n通信状況を確認して、もう一度やり直してください。`, ()=>{}, {confirmLabel:"わかりました", cancelLabel:"閉じる"});
+      return;
+    }
+    delete shiftDataCache[d];
+    if(appState.shiftDateListCache) appState.shiftDateListCache = appState.shiftDateListCache.filter(x=>x!==d);
+    if(shiftSelectedDate === d) shiftUploadStatus = null;
+    logGenericChange("(シフトデータ)", "削除", d, "-");
+    saveState();
+    showToast(`${d}のシフトを削除しました`);
+    render();
+  }, {confirmLabel:"削除する"});
+}
 
-  return wrap;
+/* その日のシフト表(図)と色の凡例 */
+function buildGridCard(currentData){
+  const gridCard = document.createElement("div");
+  gridCard.className = "card";
+  gridCard.innerHTML = `<div style="font-weight:800;margin-bottom:10px;">${shiftSelectedDate} のシフト表</div>`;
+  const scrollWrap = document.createElement("div");
+  scrollWrap.style.cssText = "overflow-x:auto;";
+  scrollWrap.innerHTML = buildShiftGridSVG(currentData);
+  gridCard.appendChild(scrollWrap);
+  const legendWrap = document.createElement("div");
+  legendWrap.style.cssText = "display:flex;flex-wrap:wrap;gap:14px;margin-top:12px;font-size:11.5px;color:var(--muted);";
+  const labelToColor = {};
+  Object.entries(currentData.legend || {}).forEach(([hex, label])=>{ labelToColor[label] = "#"+hex; });
+  Object.entries(labelToColor).forEach(([label, color])=>{
+    const span = document.createElement("span");
+    span.style.cssText = "display:inline-flex;align-items:center;gap:5px;";
+    span.innerHTML = `<span style="width:10px;height:10px;background:${safeColor(color)};border-radius:3px;display:inline-block;"></span>${esc(label)}`;
+    legendWrap.appendChild(span);
+  });
+  gridCard.appendChild(legendWrap);
+  return gridCard;
 }
