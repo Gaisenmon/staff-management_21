@@ -1,4 +1,4 @@
-/* マイページの画面(一般スタッフ)(リファクタリング回4の5。2026-12-02 に js/main.js からそのまま移した)。
+/* マイページの画面(一般スタッフ)(リファクタリング回4の5。2026-12-02 に js/main.js からそのまま移した。回4の24(2026-12-03)で、長い renderMyPage を画面の区切りごとの関数に分けた)。
    main.js とお互いに読み込み合っている。このファイルのいちばん外側(関数の外)では main.js の名前を使わない(読み込みの途中で、まだ用意できていないことがある)。
    変えたら、読み込んでいる所("mypage.js?v=" で探す。main.js のことも、ほかの画面のファイルのこともある)をすべて同じ値に新しくし、読み込む側のファイルも変わったことになるので、その読み込み元の ?v= も同じように新しくする(最後は index.html と views/ の main.js?v=。"main.js?v=" で探す) */
 import { CATEGORIES, PERIODS, periodName, scoreClass, emptyPeriods } from "../model.js?v=20261202f";
@@ -10,6 +10,7 @@ import { guardedNavigate, renderPeriodButtons, advancePeriod, previousPeriodRef,
 
 /* ============================== マイページ(一般スタッフ専用) ============================== */
 let myGoalSnapshot = "";
+/* 画面全体の組み立て(回4の24(2026-12-03)で、長かったこの関数を、画面の区切りごとの関数に分けた。動きは変えていない) */
 export function renderMyPage(){
   const wrap = document.createElement("div");
   const me = currentStaffObj();
@@ -41,47 +42,66 @@ export function renderMyPage(){
   // 未確定の書きかけスコアが見えて後で食い違う事態も避ける)
   const unlocked = pd.selfSubmitted && pd.confirmed;
   if(!unlocked){
-    const lockedCard = document.createElement("div");
-    lockedCard.className = "card";
-    lockedCard.style.cssText = "text-align:center;padding:40px 20px;";
-    const reason = !pd.selfSubmitted
-      ? "自己評価を提出すると、評価者の確定後に見られるようになります。"
-      : "評価者による確定を待っています。確定されると自動的に見られるようになります。";
-    lockedCard.innerHTML = `
-      <div style="font-size:16px;font-weight:800;color:var(--ember-dark);margin-bottom:10px;">${periodName(appState.myPagePeriod)}はまだ見られません</div>
-      <div style="font-size:13.5px;color:var(--muted);margin-bottom:20px;">${reason}</div>
-    `;
-    if(!pd.selfSubmitted){
-      const gotoBtn = document.createElement("button");
-      gotoBtn.className = "primary";
-      gotoBtn.textContent = "自己評価を入力する";
-      gotoBtn.onclick = ()=>{ appState.mySelfPeriod = appState.myPagePeriod; appState.mySelfStep = 0; appState.activeTab = "mySelfEval"; render(); };
-      lockedCard.appendChild(gotoBtn);
-    }
-    wrap.appendChild(lockedCard);
+    wrap.appendChild(buildLockedCard(pd));
     return wrap;
   }
 
   const fresh = freshResults.get(curKey);
-  if(fresh){
-    const nb = document.createElement("div");
-    nb.className = "news-banner" + (fresh==="updated" ? " upd" : "");
-    nb.innerHTML = fresh==="updated"
-      ? `<span class="new-tag upd">更新</span>${periodName(appState.myPagePeriod)}の評価が確定後に更新されました。内容を確認してください。`
-      : `<span class="new-tag">NEW</span>${periodName(appState.myPagePeriod)}の結果が出ました。`;
-    wrap.appendChild(nb);
-  }
+  if(fresh) wrap.appendChild(buildNewsBanner(fresh));
+  wrap.appendChild(buildCommentCard(pd));      // 1) 評価者からのコメント
+  wrap.appendChild(buildDiffCard(pd));         // 2) 自己評価とズレた項目
+  wrap.appendChild(buildScoreTableCard(pd));   // 3) 全項目の点数(普段は折りたたむ)
+  const goalCard = buildPrevGoalCard(me);      // 4) 前回立てた目標の振り返り(どちらも未設定なら出さない)
+  if(goalCard) wrap.appendChild(goalCard);
+  wrap.appendChild(buildGoalSetCard(me, pd));  // 5) 次回までの目標を設定する
 
-  // 1) 評価者からのコメント
+  return wrap;
+}
+
+/* まだ見られないとき(自己評価の未提出・評価者の確定待ち)のカード */
+function buildLockedCard(pd){
+  const lockedCard = document.createElement("div");
+  lockedCard.className = "card";
+  lockedCard.style.cssText = "text-align:center;padding:40px 20px;";
+  const reason = !pd.selfSubmitted
+    ? "自己評価を提出すると、評価者の確定後に見られるようになります。"
+    : "評価者による確定を待っています。確定されると自動的に見られるようになります。";
+  lockedCard.innerHTML = `
+      <div style="font-size:16px;font-weight:800;color:var(--ember-dark);margin-bottom:10px;">${periodName(appState.myPagePeriod)}はまだ見られません</div>
+      <div style="font-size:13.5px;color:var(--muted);margin-bottom:20px;">${reason}</div>
+    `;
+  if(!pd.selfSubmitted){
+    const gotoBtn = document.createElement("button");
+    gotoBtn.className = "primary";
+    gotoBtn.textContent = "自己評価を入力する";
+    gotoBtn.onclick = ()=>{ appState.mySelfPeriod = appState.myPagePeriod; appState.mySelfStep = 0; appState.activeTab = "mySelfEval"; render(); };
+    lockedCard.appendChild(gotoBtn);
+  }
+  return lockedCard;
+}
+
+/* 結果が出た・確定後に更新された、の知らせ */
+function buildNewsBanner(fresh){
+  const nb = document.createElement("div");
+  nb.className = "news-banner" + (fresh==="updated" ? " upd" : "");
+  nb.innerHTML = fresh==="updated"
+    ? `<span class="new-tag upd">更新</span>${periodName(appState.myPagePeriod)}の評価が確定後に更新されました。内容を確認してください。`
+    : `<span class="new-tag">NEW</span>${periodName(appState.myPagePeriod)}の結果が出ました。`;
+  return nb;
+}
+
+function buildCommentCard(pd){
   const commentCard = document.createElement("div");
   commentCard.className = "card";
   commentCard.innerHTML = `
     <div class="home-card-title" style="margin-bottom:6px;">評価者からのコメント</div>
     <div style="font-size:14px;white-space:pre-wrap;line-height:1.7;">${pd.comment ? esc(pd.comment) : '<span style="color:var(--muted);">(コメントはありません)</span>'}</div>
   `;
-  wrap.appendChild(commentCard);
+  return commentCard;
+}
 
-  // 2) 自己評価とズレた項目だけを抜き出す
+/* 自己評価とズレた項目だけを抜き出す */
+function buildDiffCard(pd){
   const diffs = [];
   CATEGORIES.forEach(cat=> cat.items.forEach(it=>{
     const v = pd.scores[it.name] ?? 0;
@@ -101,9 +121,11 @@ export function renderMyPage(){
       <span class="val strong ${up ? "up" : "down"}">評価者 ${d.v}/${d.it.max}</span>`;
     diffCard.appendChild(row);
   });
-  wrap.appendChild(diffCard);
+  return diffCard;
+}
 
-  // 3) 全項目の点数(普段は折りたたむ)
+/* 全項目の点数(評価者と自己評価を並べる。普段は折りたたむ) */
+function buildScoreTableCard(pd){
   const tableCard = document.createElement("details");
   tableCard.className = "card fold-card";
   tableCard.innerHTML = `<summary class="home-card-title">${periodName(appState.myPagePeriod)}の全項目の点数を見る</summary>`;
@@ -142,28 +164,32 @@ export function renderMyPage(){
   table.appendChild(tbody);
   tableWrap.appendChild(table);
   tableCard.appendChild(tableWrap);
-  wrap.appendChild(tableCard);
+  return tableCard;
+}
 
-  // 4) 前回立てた目標の振り返り(どちらも未設定なら出さない)
-  // 目標は「設定した期間の"次"の期間に対する目標」なので、1つ前の期間で設定された目標を表示する。
+/* 前回立てた目標の振り返り。どちらも未設定なら null(カードを出さない)。
+   目標は「設定した期間の"次"の期間に対する目標」なので、1つ前の期間で設定された目標を表示する。 */
+function buildPrevGoalCard(me){
   const prevRef = previousPeriodRef(appState.selectedYear, appState.myPagePeriod);
   const prevPd = prevRef ? me.yearData[prevRef.fiscalYear]?.[prevRef.period] : null;
   const prevSelfGoal = prevPd?.selfGoal || "";
   const prevEvaluatorGoal = prevPd?.evaluatorGoal || "";
-  if(prevSelfGoal || prevEvaluatorGoal){
-    const goalCard = document.createElement("div");
-    goalCard.className = "card";
-    goalCard.innerHTML = `
+  if(!prevSelfGoal && !prevEvaluatorGoal) return null;
+  const goalCard = document.createElement("div");
+  goalCard.className = "card";
+  goalCard.innerHTML = `
       <div class="home-card-title" style="margin-bottom:10px;">前回立てた、今回までの目標</div>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;">
         ${prevSelfGoal ? `<div><div style="font-size:12px;color:var(--muted);font-weight:700;margin-bottom:4px;">自分の目標</div><div style="font-size:14px;font-weight:700;white-space:pre-wrap;">${esc(prevSelfGoal)}</div></div>` : ""}
         ${prevEvaluatorGoal ? `<div><div style="font-size:12px;color:var(--muted);font-weight:700;margin-bottom:4px;">評価者からの目標</div><div style="font-size:14px;font-weight:700;white-space:pre-wrap;">${esc(prevEvaluatorGoal)}</div></div>` : ""}
       </div>
     `;
-    wrap.appendChild(goalCard);
-  }
+  return goalCard;
+}
 
-  // 5) 次回までの目標を設定する(この期間のselfGoalとして保存し、次の期間で振り返り表示される)
+/* 次回までの目標を設定する(この期間のselfGoalとして保存し、次の期間で振り返り表示される)。
+   未保存のまま移動するときの確かめ(leaveGuard)も、ここで設定する */
+function buildGoalSetCard(me, pd){
   const nextRefForGoal = advancePeriod(appState.selectedYear, appState.myPagePeriod);
   const canAdvance = !(nextRefForGoal.period===appState.myPagePeriod && nextRefForGoal.fiscalYear===appState.selectedYear);
   const nextLabelForGoal = canAdvance ? periodLabel(nextRefForGoal, appState.selectedYear) : "次回";
@@ -190,7 +216,5 @@ export function renderMyPage(){
   goalSetBtn.onclick = async ()=>{ clearDirty(); await saveState(); };
   goalSetRow.appendChild(goalSetBtn);
   goalSetCard.appendChild(goalSetRow);
-  wrap.appendChild(goalSetCard);
-
-  return wrap;
+  return goalSetCard;
 }
