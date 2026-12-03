@@ -1,4 +1,4 @@
-/* ATS評価入力の画面(リファクタリング回4の11。2026-12-02 に js/main.js からそのまま移した)。
+/* ATS評価入力の画面(リファクタリング回4の11。2026-12-02 に js/main.js からそのまま移した。回4の20(2026-12-03)で、長い renderEntry を画面の区切りごとの関数に分けた。動きは変えていない)。
    main.js とお互いに読み込み合っている。このファイルのいちばん外側(関数の外)では main.js の名前を使わない(読み込みの途中で、まだ用意できていないことがある)。
    変えたら、読み込んでいる所("entry.js?v=" で探す。main.js のことも、ほかの画面のファイルのこともある)をすべて同じ値に新しくし、読み込む側のファイルも変わったことになるので、その読み込み元の ?v= も同じように新しくする(最後は index.html と views/ の main.js?v=。"main.js?v=" で探す) */
 import { PERIODS, periodName, periodFull, starCount, totalScore, emptyPeriods, clonePeriod } from "../model.js?v=20261202f";
@@ -6,7 +6,7 @@ import { saveState } from "../store.js?v=20261202f";
 import { currentStaffObj, assignedEvaluatorOf, assigneesOf, evalStatus, isCurrentUserAdmin } from "../access.js?v=20261202f";
 import { esc, showToast, showModal, markDirty, clearDirty } from "../ui.js?v=20261202e";
 import { appState } from "../app-state.js?v=20261202d";
-import { diffAndLog, guardedNavigate, renderPeriodButtons, advancePeriod, periodLabel, render, buildStaffSearchInput, editSnapshots, serverPeriod, buildScoreChipTable, seenKey, selfPrint, markSeen } from "../main.js?v=20261202e";
+import { diffAndLog, guardedNavigate, renderPeriodButtons, advancePeriod, periodLabel, render, buildStaffSearchInput, editSnapshots, serverPeriod, buildScoreChipTable, seenKey, selfPrint, markSeen } from "../main.js?v=20261202f";
 
 /* ---------- ATS評価入力(紙の評価票と同じ表レイアウト・4期間分の履歴を保持) ---------- */
 let entryAdvanced = false; // 「保存して次へ」「確定」で次の人へ移った直後の1回の描画だけ true(送り込みの動きを付ける)
@@ -21,6 +21,8 @@ export function refreshEditBaselines(){
   });
 }
 
+/* 画面全体の組み立て。各部分は下の関数で作り、画面の上から順に並べる。
+   順番を入れ替えない(評価者の初期値の書き込みや既読の記録など、描画の途中でデータに触る所があるため) */
 export function renderEntry(){
   const wrap = document.createElement("div");
   // 他の人の保存による描き直しなどでは動かさないよう、使ったらすぐ戻す
@@ -32,27 +34,10 @@ export function renderEntry(){
 
   const card = document.createElement("div");
   card.className = "card";
-  const picker = document.createElement("div");
-  picker.className = "staff-picker";
-  picker.innerHTML = `<label>対象スタッフ</label>`;
-  const pickerRow = document.createElement("div");
-  pickerRow.style.cssText = "display:flex;gap:10px;align-items:center;";
-  const STATUS_LABEL = {active:"", leave:"(休職)", resigned:"(退職)"};
   const visibleStaff = appState.state.staff.filter(s => s.isEvaluatee && (appState.entryShowInactive || s.status==="active")
     && (isCurrentUserAdmin() || s.name !== appState.currentPersonName)); // 管理者以外は自分自身の評価を入力できない
   if(!appState.entrySelectedId || !visibleStaff.some(s=>s.id===appState.entrySelectedId)) appState.entrySelectedId = visibleStaff[0]?.id;
-  pickerRow.appendChild(buildStaffSearchInput(visibleStaff, appState.entrySelectedId, (id)=> guardedNavigate(()=>{ appState.entrySelectedId = id; render(); }, ()=> render())));
-  const inactiveLabel = document.createElement("label");
-  inactiveLabel.style.cssText = "display:flex;align-items:center;gap:5px;font-size:12px;color:var(--muted);font-weight:700;white-space:nowrap;";
-  const inactiveCheck = document.createElement("input");
-  inactiveCheck.type = "checkbox";
-  inactiveCheck.checked = appState.entryShowInactive;
-  inactiveCheck.onchange = ()=>{ appState.entryShowInactive = inactiveCheck.checked; render(); };
-  inactiveLabel.appendChild(inactiveCheck);
-  inactiveLabel.appendChild(document.createTextNode("休職・退職者も表示"));
-  pickerRow.appendChild(inactiveLabel);
-  picker.appendChild(pickerRow);
-  card.appendChild(picker);
+  card.appendChild(buildStaffPicker(visibleStaff));
 
   const staffObj = appState.state.staff.find(s=>s.id===appState.entrySelectedId);
   if(!staffObj){ wrap.appendChild(card); return wrap; }
@@ -67,8 +52,7 @@ export function renderEntry(){
   appState.leaveGuard = {
     save: ()=>{
       periodData.saved = true;
-      diffAndLog(staffObj, appState.selectedYear, appState.entrySelectedPeriod, editSnapshots[key], periodData);
-      editSnapshots[key] = clonePeriod(periodData);
+      logAndRebase(staffObj, editSnapshots[key], periodData, key);
       return saveState();
     },
     discard: ()=>{
@@ -78,7 +62,75 @@ export function renderEntry(){
     },
   };
 
-  // 評価時期ボタン + 前回の評価を反映ボタン(同じ行の右側・年度をまたいでも1月→翌年度4月で繋がる)
+  card.appendChild(buildPeriodRow(staffObj, periodData, locked));
+  if(locked) card.appendChild(buildLockedBanner());
+  card.appendChild(buildMetaRow(staffObj, periodData));
+  const meNow = currentStaffObj();
+  if(meNow && periodData.selfSubmitted && assignedEvaluatorOf(staffObj)?.id === meNow.id){
+    markSeen("selfs", seenKey(appState.selectedYear, appState.entrySelectedPeriod, staffObj.id), selfPrint(periodData));
+  }
+  card.appendChild(buildEvaluatorRow(staffObj, periodData, locked, key));
+  card.appendChild(buildExemptRow(staffObj, periodData, locked));
+  if(periodData.exempt) card.appendChild(buildExemptBanner());
+
+  // 合計の表示は、点数表と加点の両方から書き換える。編集できる時は下の固定バーに、確定済みの時は加点の行に置く
+  const totalDisplay = document.createElement("div");
+  totalDisplay.style.cssText = "margin-left:auto;font-weight:800;font-size:15px;color:var(--ember-dark);";
+  totalDisplay.textContent = totalText(periodData);
+  card.appendChild(buildScoreChipTable(periodData.scores, {
+    locked,
+    onChange: ()=>{
+      markDirty();
+      totalDisplay.textContent = totalText(periodData);
+    },
+  }));
+  card.appendChild(buildBonusRow(periodData, locked, totalDisplay));
+
+  card.appendChild(buildTextBlock(`コメント(自由記述・${periodName(appState.entrySelectedPeriod)})`, "所感・特記事項など", periodData, "comment", locked));
+  const nextRefForEntry = advancePeriod(appState.selectedYear, appState.entrySelectedPeriod);
+  const nextLabelForEntry = (nextRefForEntry.period===appState.entrySelectedPeriod && nextRefForEntry.fiscalYear===appState.selectedYear)
+    ? "次回" : periodLabel(nextRefForEntry, appState.selectedYear);
+  card.appendChild(buildTextBlock(`${nextLabelForEntry}までの目標設定(本人のマイページに表示されます)`, "例:レジを一人で回せるようになる", periodData, "evaluatorGoal", locked));
+
+  if(!locked) card.appendChild(buildSaveRow(staffObj, periodData, key, visibleStaff, totalDisplay));
+
+  wrap.appendChild(card);
+  return wrap;
+}
+
+/* 入力の前後の差を変更履歴に記録し、「変更前」の基準を今の内容にする(保存・確定・編集で共通) */
+function logAndRebase(staffObj, before, periodData, key){
+  diffAndLog(staffObj, appState.selectedYear, appState.entrySelectedPeriod, before, periodData);
+  editSnapshots[key] = clonePeriod(periodData);
+}
+
+function totalText(periodData){
+  return `合計 ${totalScore(periodData)}点(★${starCount(periodData.scores)}+加点${periodData.bonus ?? 0})`;
+}
+
+/* 対象スタッフの検索欄と「休職・退職者も表示」 */
+function buildStaffPicker(visibleStaff){
+  const picker = document.createElement("div");
+  picker.className = "staff-picker";
+  picker.innerHTML = `<label>対象スタッフ</label>`;
+  const pickerRow = document.createElement("div");
+  pickerRow.style.cssText = "display:flex;gap:10px;align-items:center;";
+  pickerRow.appendChild(buildStaffSearchInput(visibleStaff, appState.entrySelectedId, (id)=> guardedNavigate(()=>{ appState.entrySelectedId = id; render(); }, ()=> render())));
+  const inactiveLabel = document.createElement("label");
+  inactiveLabel.style.cssText = "display:flex;align-items:center;gap:5px;font-size:12px;color:var(--muted);font-weight:700;white-space:nowrap;";
+  const inactiveCheck = document.createElement("input");
+  inactiveCheck.type = "checkbox";
+  inactiveCheck.checked = appState.entryShowInactive;
+  inactiveCheck.onchange = ()=>{ appState.entryShowInactive = inactiveCheck.checked; render(); };
+  inactiveLabel.appendChild(inactiveCheck);
+  inactiveLabel.appendChild(document.createTextNode("休職・退職者も表示"));
+  pickerRow.appendChild(inactiveLabel);
+  picker.appendChild(pickerRow);
+  return picker;
+}
+
+/* 評価時期ボタン + 前回の評価を反映ボタン(同じ行の右側・年度をまたいでも1月→翌年度4月で繋がる) */
+function buildPeriodRow(staffObj, periodData, locked){
   const periodIdx = PERIODS.indexOf(appState.entrySelectedPeriod);
   const yearIdx = appState.state.years.indexOf(appState.selectedYear);
   let prevRef = null;
@@ -101,15 +153,18 @@ export function renderEntry(){
     };
     periodRow.appendChild(copyBtn);
   }
-  card.appendChild(periodRow);
+  return periodRow;
+}
 
-  if(locked){
-    const banner = document.createElement("div");
-    banner.style.cssText = "background:var(--green-bg);color:var(--green);border-radius:8px;padding:10px 14px;font-size:13px;font-weight:700;margin-bottom:14px;";
-    banner.textContent = `${appState.selectedYear}年度 ${periodName(appState.entrySelectedPeriod)}は確定済みです。編集するには右の「編集」ボタンを押してください。`;
-    card.appendChild(banner);
-  }
+function buildLockedBanner(){
+  const banner = document.createElement("div");
+  banner.style.cssText = "background:var(--green-bg);color:var(--green);border-radius:8px;padding:10px 14px;font-size:13px;font-weight:700;margin-bottom:14px;";
+  banner.textContent = `${appState.selectedYear}年度 ${periodName(appState.entrySelectedPeriod)}は確定済みです。編集するには右の「編集」ボタンを押してください。`;
+  return banner;
+}
 
+/* 社員CD・雇用区分・評価時期・本人の自己評価 */
+function buildMetaRow(staffObj, periodData){
   const meta = document.createElement("div");
   meta.className = "meta-row";
   meta.innerHTML = `
@@ -118,12 +173,11 @@ export function renderEntry(){
     <span>評価時期: <strong>${appState.selectedYear}年度 ${periodFull(appState.entrySelectedPeriod)}</strong></span>
     <span>本人の自己評価: <span class="self-chip${periodData.selfSubmitted?" on":""}">${periodData.selfSubmitted ? "提出済み" : "未提出"}</span></span>
   `;
-  card.appendChild(meta);
-  const meNow = currentStaffObj();
-  if(meNow && periodData.selfSubmitted && assignedEvaluatorOf(staffObj)?.id === meNow.id){
-    markSeen("selfs", seenKey(appState.selectedYear, appState.entrySelectedPeriod, staffObj.id), selfPrint(periodData));
-  }
+  return meta;
+}
 
+/* 評価者の選択と、確定済みのときの「編集」ボタン(管理者だけ) */
+function buildEvaluatorRow(staffObj, periodData, locked, key){
   const evaluatorRow = document.createElement("div");
   evaluatorRow.style.cssText = "width:100%;margin-bottom:16px;display:flex;align-items:flex-end;gap:10px;justify-content:space-between;flex-wrap:wrap;";
   const evaluatorBox = document.createElement("div");
@@ -154,8 +208,7 @@ export function renderEntry(){
         appState.editingForm = false;
         const before = clonePeriod(periodData);
         periodData.confirmed = false;
-        diffAndLog(staffObj, appState.selectedYear, appState.entrySelectedPeriod, before, periodData);
-        editSnapshots[key] = clonePeriod(periodData);
+        logAndRebase(staffObj, before, periodData, key);
         saveState();
         render();
       };
@@ -167,8 +220,11 @@ export function renderEntry(){
       evaluatorRow.appendChild(note);
     }
   }
-  card.appendChild(evaluatorRow);
+  return evaluatorRow;
+}
 
+/* 「評価対象外にする」のチェック */
+function buildExemptRow(staffObj, periodData, locked){
   const exemptRow = document.createElement("label");
   exemptRow.style.cssText = "display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:var(--muted);margin-bottom:16px;cursor:pointer;";
   const exemptCheck = document.createElement("input");
@@ -184,23 +240,18 @@ export function renderEntry(){
   exemptRow.appendChild(document.createTextNode(periodData.exemptAuto
     ? `${periodName(appState.entrySelectedPeriod)}は入社(${staffObj.hireDate})より前の期間のため、自動で評価対象外です`
     : `${periodName(appState.entrySelectedPeriod)}は評価対象外にする(入社間もない等)`));
-  card.appendChild(exemptRow);
-  if(periodData.exempt){
-    const exemptBanner = document.createElement("div");
-    exemptBanner.style.cssText = "background:var(--gray-bg);color:var(--gray-ink);border-radius:8px;padding:10px 14px;font-size:13px;font-weight:700;margin-bottom:16px;";
-    exemptBanner.textContent = `この期間は「評価対象外」に設定されています。ATS評価-全体・データ分析などでは対象外として扱われます(点数入力自体は残せます)。`;
-    card.appendChild(exemptBanner);
-  }
+  return exemptRow;
+}
 
-  const tableWrap = buildScoreChipTable(periodData.scores, {
-    locked,
-    onChange: ()=>{
-      markDirty();
-      totalDisplay.textContent = `合計 ${totalScore(periodData)}点(★${starCount(periodData.scores)}+加点${periodData.bonus ?? 0})`;
-    },
-  });
-  card.appendChild(tableWrap);
+function buildExemptBanner(){
+  const exemptBanner = document.createElement("div");
+  exemptBanner.style.cssText = "background:var(--gray-bg);color:var(--gray-ink);border-radius:8px;padding:10px 14px;font-size:13px;font-weight:700;margin-bottom:16px;";
+  exemptBanner.textContent = `この期間は「評価対象外」に設定されています。ATS評価-全体・データ分析などでは対象外として扱われます(点数入力自体は残せます)。`;
+  return exemptBanner;
+}
 
+/* 加点(0〜3)のボタン。確定済みのときは、この行の右に合計を出す */
+function buildBonusRow(periodData, locked, totalDisplay){
   const bonusRow = document.createElement("div");
   bonusRow.style.cssText = "margin-top:18px;display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:12px 4px;border-top:1px solid var(--line);";
   const bonusLabel = document.createElement("div");
@@ -209,9 +260,6 @@ export function renderEntry(){
   bonusRow.appendChild(bonusLabel);
   const bonusChips = document.createElement("div");
   bonusChips.className = "chip-group";
-  const totalDisplay = document.createElement("div");
-  totalDisplay.style.cssText = "margin-left:auto;font-weight:800;font-size:15px;color:var(--ember-dark);";
-  totalDisplay.textContent = `合計 ${totalScore(periodData)}点(★${starCount(periodData.scores)}+加点${periodData.bonus ?? 0})`;
   [0,1,2,3].forEach(v=>{
     const chip = document.createElement("button");
     chip.className = "chip-btn" + (v===(periodData.bonus ?? 0) ? " selected" : "");
@@ -222,128 +270,116 @@ export function renderEntry(){
       periodData.bonus = v;
       bonusChips.querySelectorAll(".chip-btn").forEach(b=> b.classList.remove("selected"));
       chip.classList.add("selected");
-      totalDisplay.textContent = `合計 ${totalScore(periodData)}点(★${starCount(periodData.scores)}+加点${periodData.bonus ?? 0})`;
+      totalDisplay.textContent = totalText(periodData);
     };
     bonusChips.appendChild(chip);
   });
   bonusRow.appendChild(bonusChips);
   if(locked) bonusRow.appendChild(totalDisplay); // 編集できる時は下の固定バーに表示
-  card.appendChild(bonusRow);
+  return bonusRow;
+}
 
-  const commentBlock = document.createElement("div");
-  commentBlock.style.marginTop = "18px";
-  const commentHead = document.createElement("label");
-  commentHead.textContent = `コメント(自由記述・${periodName(appState.entrySelectedPeriod)})`;
-  commentBlock.appendChild(commentHead);
-  const commentArea = document.createElement("textarea");
-  commentArea.placeholder = "所感・特記事項など";
-  commentArea.value = periodData.comment || "";
-  commentArea.disabled = locked;
-  commentArea.oninput = ()=>{ markDirty(); periodData.comment = commentArea.value; };
-  commentBlock.appendChild(commentArea);
-  card.appendChild(commentBlock);
+/* コメントと目標の入力欄(見出し・入力欄。field は periodData の中の名前) */
+function buildTextBlock(headText, placeholder, periodData, field, locked){
+  const block = document.createElement("div");
+  block.style.marginTop = "18px";
+  const head = document.createElement("label");
+  head.textContent = headText;
+  block.appendChild(head);
+  const area = document.createElement("textarea");
+  area.placeholder = placeholder;
+  area.value = periodData[field] || "";
+  area.disabled = locked;
+  area.oninput = ()=>{ markDirty(); periodData[field] = area.value; };
+  block.appendChild(area);
+  return block;
+}
 
-  const goalBlock = document.createElement("div");
-  goalBlock.style.marginTop = "18px";
-  const goalHead = document.createElement("label");
-  const nextRefForEntry = advancePeriod(appState.selectedYear, appState.entrySelectedPeriod);
-  const nextLabelForEntry = (nextRefForEntry.period===appState.entrySelectedPeriod && nextRefForEntry.fiscalYear===appState.selectedYear)
-    ? "次回" : periodLabel(nextRefForEntry, appState.selectedYear);
-  goalHead.textContent = `${nextLabelForEntry}までの目標設定(本人のマイページに表示されます)`;
-  goalBlock.appendChild(goalHead);
-  const goalArea = document.createElement("textarea");
-  goalArea.placeholder = "例:レジを一人で回せるようになる";
-  goalArea.value = periodData.evaluatorGoal || "";
-  goalArea.disabled = locked;
-  goalArea.oninput = ()=>{ markDirty(); periodData.evaluatorGoal = goalArea.value; };
-  goalBlock.appendChild(goalArea);
-  card.appendChild(goalBlock);
-
-  if(!locked){
-    const saveRow = document.createElement("div");
-    saveRow.className = "sticky-actions";
-    totalDisplay.className = "total";
-    totalDisplay.style.cssText = "";
-    saveRow.appendChild(totalDisplay);
-    const btns = document.createElement("div");
-    btns.className = "btns";
-    const saveBtn = document.createElement("button");
-    saveBtn.className = "primary";
-    saveBtn.style.background = "var(--charcoal)";
-    saveBtn.textContent = "保存";
-    saveBtn.onclick = ()=>{
-      clearDirty();
-      periodData.saved = true;
-      diffAndLog(staffObj, appState.selectedYear, appState.entrySelectedPeriod, editSnapshots[key], periodData);
-      editSnapshots[key] = clonePeriod(periodData);
-      saveState();
-    };
-    const confirmBtn = document.createElement("button");
-    confirmBtn.className = "primary";
-    confirmBtn.textContent = "確定";
-    confirmBtn.onclick = ()=>{
-      showModal(`${staffObj.name}さんの${appState.selectedYear}年度 ${periodName(appState.entrySelectedPeriod)}を確定します。確定後は「編集」ボタンを押さないと内容を変更できなくなります。`, ()=>{
-        clearDirty();
-        const before = clonePeriod(periodData);
-        periodData.confirmed = true;
-        periodData.saved = true;
-        diffAndLog(staffObj, appState.selectedYear, appState.entrySelectedPeriod, before, periodData);
-        editSnapshots[key] = clonePeriod(periodData);
-        const saving = saveState();
-        // 確定したら、一覧の次の「入力中(未確定)」の人へ進む。以前はその場に残るので、毎回一覧から次の人を探していた。
-        // 未入力の人は確定すると0点のまま固まるので(一括確定と同じ考え方)、飛ばす
-        const idx = visibleStaff.findIndex(s=>s.id===appState.entrySelectedId);
-        const nextDoing = [...visibleStaff.slice(idx+1), ...visibleStaff.slice(0, Math.max(idx, 0))]
-          .find(s=> evalStatus(s, appState.selectedYear, appState.entrySelectedPeriod) === "doing");
-        if(nextDoing){ appState.entrySelectedId = nextDoing.id; entryAdvanced = true; }
-        // 保存が終わると「保存しました」が出るので、そのあとに上書きして、どこへ進んだかを知らせる(保存に失敗したときは失敗の案内を優先)
-        saving.then(ok=>{ if(ok) showToast(nextDoing ? `確定しました。次は${nextDoing.name}さんです` : "確定しました。入力中の人はほかにいません"); });
-        render();
-        window.scrollTo(0,0);
-      }, {confirmLabel:"確定する"});
-    };
-    const saveNextBtn = document.createElement("button");
-    saveNextBtn.className = "primary";
-    saveNextBtn.style.background = "var(--muted)";
-    saveNextBtn.textContent = "保存して次へ";
-    saveNextBtn.onclick = ()=>{
-      clearDirty();
-      periodData.saved = true;
-      diffAndLog(staffObj, appState.selectedYear, appState.entrySelectedPeriod, editSnapshots[key], periodData);
-      editSnapshots[key] = clonePeriod(periodData);
-      const saving = saveState();
-      const prevId = appState.entrySelectedId;
-      // 自分の担当者を評価中なら、担当のうち次の未確定の人へ。それ以外は一覧の次の人へ
-      const me = currentStaffObj();
-      const mine = me ? assigneesOf(me.id) : [];
-      const myIdx = mine.findIndex(s=>s.id===appState.entrySelectedId);
-      const nextMine = myIdx===-1 ? null
-        : [...mine.slice(myIdx+1), ...mine.slice(0,myIdx)].find(s=>["todo","doing"].includes(evalStatus(s, appState.selectedYear, appState.entrySelectedPeriod)));
-      if(nextMine){
-        appState.entrySelectedId = nextMine.id;
-      } else {
-        const idx = visibleStaff.findIndex(s=>s.id===appState.entrySelectedId);
-        if(idx !== -1 && idx < visibleStaff.length-1) appState.entrySelectedId = visibleStaff[idx+1].id;
-      }
-      if(appState.entrySelectedId !== prevId){
-        entryAdvanced = true;
-        // 画面の下で押すと名前欄が見えないので、上に出る案内でも次の人を知らせる(確定と同じく、保存の案内のあとに上書きする)
-        const nextName = appState.state.staff.find(s=>s.id===appState.entrySelectedId)?.name;
-        saving.then(ok=>{ if(ok && nextName) showToast(`保存しました。次は${nextName}さんです`); });
-      }
-      render();
-    };
-    btns.appendChild(saveNextBtn);
-    btns.appendChild(saveBtn);
-    // 確定は管理者だけに限定する(編集ロック解除も管理者限定にしてあるのと同じ考え方)。
-    // 評価者は保存はできるが、確定は管理者に任せる。
-    if(isCurrentUserAdmin()){
-      btns.appendChild(confirmBtn);
-    }
-    saveRow.appendChild(btns);
-    card.appendChild(saveRow);
+/* 下の固定バー(合計・保存して次へ・保存・確定) */
+function buildSaveRow(staffObj, periodData, key, visibleStaff, totalDisplay){
+  const saveRow = document.createElement("div");
+  saveRow.className = "sticky-actions";
+  totalDisplay.className = "total";
+  totalDisplay.style.cssText = "";
+  saveRow.appendChild(totalDisplay);
+  const btns = document.createElement("div");
+  btns.className = "btns";
+  const saveBtn = document.createElement("button");
+  saveBtn.className = "primary";
+  saveBtn.style.background = "var(--charcoal)";
+  saveBtn.textContent = "保存";
+  saveBtn.onclick = ()=>{
+    clearDirty();
+    periodData.saved = true;
+    logAndRebase(staffObj, editSnapshots[key], periodData, key);
+    saveState();
+  };
+  const confirmBtn = document.createElement("button");
+  confirmBtn.className = "primary";
+  confirmBtn.textContent = "確定";
+  confirmBtn.onclick = ()=> confirmEntry(staffObj, periodData, key, visibleStaff);
+  const saveNextBtn = document.createElement("button");
+  saveNextBtn.className = "primary";
+  saveNextBtn.style.background = "var(--muted)";
+  saveNextBtn.textContent = "保存して次へ";
+  saveNextBtn.onclick = ()=> saveAndNext(staffObj, periodData, key, visibleStaff);
+  btns.appendChild(saveNextBtn);
+  btns.appendChild(saveBtn);
+  // 確定は管理者だけに限定する(編集ロック解除も管理者限定にしてあるのと同じ考え方)。
+  // 評価者は保存はできるが、確定は管理者に任せる。
+  if(isCurrentUserAdmin()){
+    btns.appendChild(confirmBtn);
   }
+  saveRow.appendChild(btns);
+  return saveRow;
+}
 
-  wrap.appendChild(card);
-  return wrap;
+/* 「確定」ボタン:確かめてから確定して保存し、次の入力中の人へ進む */
+function confirmEntry(staffObj, periodData, key, visibleStaff){
+  showModal(`${staffObj.name}さんの${appState.selectedYear}年度 ${periodName(appState.entrySelectedPeriod)}を確定します。確定後は「編集」ボタンを押さないと内容を変更できなくなります。`, ()=>{
+    clearDirty();
+    const before = clonePeriod(periodData);
+    periodData.confirmed = true;
+    periodData.saved = true;
+    logAndRebase(staffObj, before, periodData, key);
+    const saving = saveState();
+    // 確定したら、一覧の次の「入力中(未確定)」の人へ進む。以前はその場に残るので、毎回一覧から次の人を探していた。
+    // 未入力の人は確定すると0点のまま固まるので(一括確定と同じ考え方)、飛ばす
+    const idx = visibleStaff.findIndex(s=>s.id===appState.entrySelectedId);
+    const nextDoing = [...visibleStaff.slice(idx+1), ...visibleStaff.slice(0, Math.max(idx, 0))]
+      .find(s=> evalStatus(s, appState.selectedYear, appState.entrySelectedPeriod) === "doing");
+    if(nextDoing){ appState.entrySelectedId = nextDoing.id; entryAdvanced = true; }
+    // 保存が終わると「保存しました」が出るので、そのあとに上書きして、どこへ進んだかを知らせる(保存に失敗したときは失敗の案内を優先)
+    saving.then(ok=>{ if(ok) showToast(nextDoing ? `確定しました。次は${nextDoing.name}さんです` : "確定しました。入力中の人はほかにいません"); });
+    render();
+    window.scrollTo(0,0);
+  }, {confirmLabel:"確定する"});
+}
+
+/* 「保存して次へ」ボタン:保存して、次の人へ進む */
+function saveAndNext(staffObj, periodData, key, visibleStaff){
+  clearDirty();
+  periodData.saved = true;
+  logAndRebase(staffObj, editSnapshots[key], periodData, key);
+  const saving = saveState();
+  const prevId = appState.entrySelectedId;
+  // 自分の担当者を評価中なら、担当のうち次の未確定の人へ。それ以外は一覧の次の人へ
+  const me = currentStaffObj();
+  const mine = me ? assigneesOf(me.id) : [];
+  const myIdx = mine.findIndex(s=>s.id===appState.entrySelectedId);
+  const nextMine = myIdx===-1 ? null
+    : [...mine.slice(myIdx+1), ...mine.slice(0,myIdx)].find(s=>["todo","doing"].includes(evalStatus(s, appState.selectedYear, appState.entrySelectedPeriod)));
+  if(nextMine){
+    appState.entrySelectedId = nextMine.id;
+  } else {
+    const idx = visibleStaff.findIndex(s=>s.id===appState.entrySelectedId);
+    if(idx !== -1 && idx < visibleStaff.length-1) appState.entrySelectedId = visibleStaff[idx+1].id;
+  }
+  if(appState.entrySelectedId !== prevId){
+    entryAdvanced = true;
+    // 画面の下で押すと名前欄が見えないので、上に出る案内でも次の人を知らせる(確定と同じく、保存の案内のあとに上書きする)
+    const nextName = appState.state.staff.find(s=>s.id===appState.entrySelectedId)?.name;
+    saving.then(ok=>{ if(ok && nextName) showToast(`保存しました。次は${nextName}さんです`); });
+  }
+  render();
 }

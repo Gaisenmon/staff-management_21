@@ -4,7 +4,7 @@
 import { CATEGORIES, starAt, computeTenureMonths, affiliationMatches, OPERATION_ITEMS, itemAppliesToStaff, personalAchievementPct } from "../model.js?v=20261202f";
 import { esc } from "../ui.js?v=20261202e";
 import { appState } from "../app-state.js?v=20261202d";
-import { renderPeriodButtons, render } from "../main.js?v=20261202e";
+import { renderPeriodButtons, render } from "../main.js?v=20261202f";
 
 /* ============================== データ分析(勤続 × 達成率の散布図・★保持者など) ============================== */
 /* 勤続(横軸) × 達成率(縦軸)の散布図。バケツ分け・伸び率の判定は行わず、点をそのままプロットする。 */
