@@ -57,7 +57,7 @@ export function renderMySelfEval(){
   const stepCount = CATEGORIES.length;
   appState.mySelfStep = Math.min(Math.max(appState.mySelfStep, 0), stepCount - 1);
   card.style.overflowX = "clip"; // 手順を移るときの送り込みで、横スクロールが出ないように(hidden だと下の固定ボタン行の sticky が効かない)
-  card.appendChild(buildStepper());
+  card.appendChild(buildStepper(stepCount));
 
   const tableWrap = buildScoreChipTable(pd.selfScores, {onChange: markDirty, cats: [CATEGORIES[appState.mySelfStep]]});
   if(mySelfStepDir) tableWrap.classList.add(mySelfStepDir > 0 ? "step-in-next" : "step-in-prev");
@@ -79,8 +79,7 @@ function goStep(i){
 }
 
 /* 手順の表示(「手順 n/5」と区分名、押すとその手順へ移る帯) */
-function buildStepper(){
-  const stepCount = CATEGORIES.length;
+function buildStepper(stepCount){
   const stepper = document.createElement("div");
   stepper.className = "self-stepper";
   const stepLabel = document.createElement("div");

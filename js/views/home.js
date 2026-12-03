@@ -171,6 +171,7 @@ function buildOverallProgressCard(){
   return card;
 }
 
+/* 「メニュー」のカード(ホーム以外のタブへの入り口と、その説明) */
 function buildAdminMenuCard(){
   const menuCard = document.createElement("div");
   menuCard.className = "card";

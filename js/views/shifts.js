@@ -195,7 +195,8 @@ const SKILL_CHECK_EXCLUDED_HOURS = [9, 10, 22];
 // タブをまたいで判定基準がこっそり変わらないようにする)。初回はnullでrenderShiftSkillCheck内で初期化。
 let shiftSkillYear = null;
 let shiftSkillPeriod = null;
-/* (回4の27(2026-12-03)で、長かったこの関数を、評価基準の行・勤務の区間の読み取り・不足の判定に分けた。動きは変えていない) */
+/* 不足ポジション検知のカードの中身(その日のシフトで、ホール・キッチンの各項目ができる人が0人の時間を出す)。
+   回4の27(2026-12-03)で、長かったこの関数を、評価基準の行・勤務の区間の読み取り・不足の判定に分けた。動きは変えていない */
 function renderShiftSkillCheck(date){
   if(shiftSkillYear === null) shiftSkillYear = appState.selectedYear;
   if(shiftSkillPeriod === null) shiftSkillPeriod = appState.dashboardPeriod;
@@ -241,6 +242,7 @@ function renderShiftSkillCheck(date){
   return container;
 }
 
+/* 中身がないときの案内(シフトなし・勤務なし・不足なし) */
 function emptyNote(text){
   const empty = document.createElement("div");
   empty.className = "empty";
