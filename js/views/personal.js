@@ -5,7 +5,7 @@ import { CATEGORIES, PERIODS, periodName, periodFull, scoreClass, totalScore, em
 import { STORE_SHORT } from "../firebase.js?v=20261202d";
 import { esc } from "../ui.js?v=20261202e";
 import { appState } from "../app-state.js?v=20261202d";
-import { renderPeriodButtons, render, buildStaffSearchInput, CAT_CLASS } from "../main.js?v=20261202h";
+import { renderPeriodButtons, render, buildStaffSearchInput, CAT_CLASS } from "../main.js?v=20261202i";
 
 /* ============================== ATS評価-個人(紙の評価票と同じ形で、4期間を横並びに表示。閲覧専用) ============================== */
 /* ---------- 個人タブ用:カテゴリ別達成率・店舗平均・SVGチャート ---------- */

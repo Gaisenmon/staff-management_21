@@ -10,7 +10,7 @@ import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut, creat
 /* 計算の部分(画面にもデータベースにも触らないもの)。中身は js/model.js。?v= は model.js を変えるたびに新しくする */
 import { CATEGORIES, ALL_ITEMS, PERIODS, PERIOD_INFO, periodName, periodFull, emptyPeriods, INITIAL_YEAR, canon, sameVal, isPlainObj, merge3, mergeHistoryForSave, computeCurrentPeriodDefault, toRecord, entriesOf, staffArrayFromMap, defaultCoreState, normalizeLegacyStaff } from "./model.js?v=20261202f";
 /* Firebase の初期化・店舗の設定(js/firebase.js)、データの置き場所と読み書き・保存の本体(js/store.js)、ログインと読める範囲・権限の判定・メンバー表の同期(js/access.js)。?v= は各ファイルを変えるたびに新しくする */
-import { USE_EMULATOR, fbApp, db, DEFAULT_STORE_ID, STORE_ID, STORE_NAME, auth, codeToEmail } from "./firebase.js?v=20261202d";
+import { USE_EMULATOR, fbApp, db, DEFAULT_STORE_ID, STORE_ID, STORE_NAME, STORE_INFO, auth, codeToEmail } from "./firebase.js?v=20261202d";
 import { stateRef, historyRef, staffRootRef, staffRef, metaRef, deletedStaffRef, seenRef, snapshotOrAbort, ensureDailyBackup, migrateCoreState, saveState } from "./store.js?v=20261202f";
 import { getLoginCode, determineAccess, resolveCurrentPersonName, currentStaffObj, assigneesOf, isCurrentUserAdmin, isPrivilegedUser, scheduleMembersSync } from "./access.js?v=20261202f";
 /* 画面の共通部品(エスケープ・トースト・確認の小窓・未保存の印など)。中身は js/ui.js */
@@ -20,18 +20,18 @@ import { appState } from "./app-state.js?v=20261202d";
 /* 画面ごとのファイル(js/views/)。?v= はそのファイルを変えるたびに、読み込んでいる所(ほかの画面のファイルから読み込まれることもある。"○○.js?v=" で探す)をすべて新しくする。
    読み込む側の画面のファイルも変わったことになるので、ここのその画面の ?v= も上げ、main.js も変わったことになるので index.html と views/ の main.js?v= も上げる("main.js?v=" で探す) */
 import { renderGuideline } from "./views/guideline.js?v=20261202b";
-import { renderHistory } from "./views/history.js?v=20261202g";
-import { renderMyNotes } from "./views/notes.js?v=20261202f";
-import { renderMyPage } from "./views/mypage.js?v=20261202f";
-import { renderHomeAdmin, renderHomeGeneral } from "./views/home.js?v=20261202f";
-import { renderGoalTraining } from "./views/goal.js?v=20261202f";
-import { renderDashboard } from "./views/dashboard.js?v=20261202e";
-import { refreshEditBaselines, renderEntry } from "./views/entry.js?v=20261202e";
-import { renderMySelfEval } from "./views/selfEval.js?v=20261202e";
-import { renderPersonal } from "./views/personal.js?v=20261202d";
-import { renderAnalysis } from "./views/analysis.js?v=20261202d";
-import { shiftDataCache, renderShifts } from "./views/shifts.js?v=20261202d";
-import { renderStaffAdmin } from "./views/staffAdmin.js?v=20261202d";
+import { renderHistory } from "./views/history.js?v=20261202h";
+import { renderMyNotes } from "./views/notes.js?v=20261202g";
+import { renderMyPage } from "./views/mypage.js?v=20261202g";
+import { renderHomeAdmin, renderHomeGeneral } from "./views/home.js?v=20261202g";
+import { renderGoalTraining } from "./views/goal.js?v=20261202g";
+import { renderDashboard } from "./views/dashboard.js?v=20261202f";
+import { refreshEditBaselines, renderEntry } from "./views/entry.js?v=20261202f";
+import { renderMySelfEval } from "./views/selfEval.js?v=20261202f";
+import { renderPersonal } from "./views/personal.js?v=20261202e";
+import { renderAnalysis } from "./views/analysis.js?v=20261202e";
+import { shiftDataCache, renderShifts } from "./views/shifts.js?v=20261202e";
+import { renderStaffAdmin } from "./views/staffAdmin.js?v=20261202e";
 
 document.getElementById("login-store").textContent = `${STORE_NAME}:続けるにはログインが必要です`; // 同じページで複数の店舗を開くので、どの店舗かをログイン前に見せる
 
@@ -1301,6 +1301,9 @@ function showAccessDenied(){
   // メンバー表に載っていない(ログイン未設定・退職・別店舗など)と、DBのルールで読み取りを拒否される
   showBlockingMessage(`この店舗のデータを表示する権限がありません。<br>店舗の管理者に、ログインの設定を確認してもらってください。<br><span style="color:var(--muted);font-size:12px;">(ログインID: ${String(getLoginCode()).replace(/[<>&"]/g,"")})</span>`);
 }
+function showUnknownStore(){
+  showBlockingMessage(`この店舗(${esc(STORE_ID)})は、アプリに登録されていません。<br>URLの店舗IDが正しいか確かめてください。新しい店舗を始める場合は、先に店舗をアプリに登録してください。`);
+}
 function showMaintenance(){
   showBlockingMessage(`ただいまデータの移行作業中です。<br>しばらくしてから、ページを読み込み直してください。`);
 }
@@ -1484,6 +1487,9 @@ function handleEmptyRemote(){
   if(appState.stateLoaded || nullHandled) return;
   nullHandled = true;
   if(!access.canAdmin){ showMaintenance(); return; } // 移行・新規作成ができるのは管理者だけ
+  // アプリに登録されていない店舗ID(URL の ?store= の打ち間違いなど)では、新しい店舗のデータを作らない(2026-12-06)。
+  // 新しい店舗は、先に js/firebase.js の STORE_INFO に1行足して公開してから開く(outputs/new-store/README.md の手順)
+  if(!STORE_INFO[STORE_ID]){ showUnknownStore(); return; }
   get(stateRef).catch(e=>{
     if(/permission/i.test(e.message||"")) return null; // 最終版のルールでは旧データは誰も読めない = 移行済みの環境
     throw e;

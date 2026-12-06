@@ -9,7 +9,7 @@ import { saveState } from "../store.js?v=20261202f";
 import { isCurrentUserAdmin } from "../access.js?v=20261202f";
 import { esc, safeColor, showToast, showModal } from "../ui.js?v=20261202e";
 import { appState } from "../app-state.js?v=20261202d";
-import { logGenericChange, render } from "../main.js?v=20261202h";
+import { logGenericChange, render } from "../main.js?v=20261202i";
 
 /* ============================== シフトデータ ==============================
    「日別シフト」形式のExcel(1日分)を取り込む。このシートは文字ではなく

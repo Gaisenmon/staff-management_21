@@ -5,7 +5,7 @@ import { periodName, periodFull, emptyPeriods } from "../model.js?v=20261202f";
 import { currentStaffObj, evaluatorCandidates, assignedEvaluatorOf, activeEvaluatees, assigneesOf, evalStatus, EVAL_STATUS_LABEL, isCurrentUserAdmin } from "../access.js?v=20261202f";
 import { esc } from "../ui.js?v=20261202e";
 import { appState } from "../app-state.js?v=20261202d";
-import { guardedNavigate, ADMIN_TABS, GENERAL_TABS, renderPeriodButtons, render, resultNews, unseenNotes, assigneeNoteNews, selfNews } from "../main.js?v=20261202h";
+import { guardedNavigate, ADMIN_TABS, GENERAL_TABS, renderPeriodButtons, render, resultNews, unseenNotes, assigneeNoteNews, selfNews } from "../main.js?v=20261202i";
 
 /* ============================== ホーム画面 ============================== */
 function menuGrid(items){
