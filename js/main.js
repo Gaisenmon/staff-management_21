@@ -1482,14 +1482,16 @@ function handleRemoteState(val){
   appState.currentPersonName = resolveCurrentPersonName();
   if(appState.firstLoadDone) render(); else tryFirstRender();
 }
-/* 新しい保存先(スタッフ1人ずつ)がまだ空のとき:旧形式のデータがあれば移行の画面、どちらも空なら新しい店舗として始める */
+/* 新しい保存先(スタッフ1人ずつ)がまだ空のとき:アプリに登録されていない店舗なら知らせて止める(旧形式のデータも見ない)。
+   登録済みの店舗なら、旧形式のデータがあれば移行の画面、どちらも空なら新しい店舗として始める */
 function handleEmptyRemote(){
   if(appState.stateLoaded || nullHandled) return;
   nullHandled = true;
   if(!access.canAdmin){ showMaintenance(); return; } // 移行・新規作成ができるのは管理者だけ
   // アプリに登録されていない店舗ID(URL の ?store= の打ち間違いなど)では、新しい店舗のデータを作らない(2026-12-06)。
   // 新しい店舗は、先に js/firebase.js の STORE_INFO に1行足して公開してから開く(outputs/new-store/README.md の手順)
-  if(!STORE_INFO[STORE_ID]){ showUnknownStore(); return; }
+  // hasOwnProperty で見る(STORE_INFO[STORE_ID] だと、?store=constructor などが通ってしまう)
+  if(!Object.prototype.hasOwnProperty.call(STORE_INFO, STORE_ID)){ showUnknownStore(); return; }
   get(stateRef).catch(e=>{
     if(/permission/i.test(e.message||"")) return null; // 最終版のルールでは旧データは誰も読めない = 移行済みの環境
     throw e;
